@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="stigot-token" content="__TOKEN__">
+<title>Stigot</title>
+<link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <img src="logo.svg" alt="" class="brand-icon">
+    <span>STIGOT</span>
+  </div>
+  <nav class="tabs" id="tabs">
+    <a href="#library" data-view="library">Library</a>
+    <a href="#themes" data-view="themes">Themes</a>
+    <a href="#settings" data-view="settings">Settings</a>
+    <a href="#activity" data-view="activity">Activity</a>
+  </nav>
+  <div class="topbar-right">
+    <span class="pill" id="steam-pill"><i></i><span>Steam</span></span>
+    <button class="btn btn-ghost" id="restart-steam" title="Restart Steam to load new artwork or themes">Restart Steam</button>
+  </div>
+</header>
+
+<main id="view" class="view"></main>
+
+<div class="modal-backdrop hidden" id="modal">
+  <div class="modal" role="dialog" aria-modal="true">
+    <button class="modal-close" id="modal-close" aria-label="Close">&times;</button>
+    <div id="modal-body"></div>
+  </div>
+</div>
+
+<div class="busy hidden" id="busy">
+  <div class="spinner"></div>
+  <div id="busy-text">Working...</div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

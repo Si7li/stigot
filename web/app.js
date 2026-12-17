@@ -1,0 +1,981 @@
+"use strict";
+/* Stigot control panel. All DOM is built with h(); no untrusted text ever goes through innerHTML. */
+
+const TOKEN = document.querySelector('meta[name="stigot-token"]').content;
+const $ = (s, el = document) => el.querySelector(s);
+const view = $("#view");
+const state = { status: null, shortcuts: [], filter: "all", query: "", themeQuery: "", themeTag: null, gallery: null, community: null, deckThemes: null, deckTag: null, proton: null, sel: new Set(), selectMode: false, libKeys: null };
+
+// ---------------------------------------------------------------- translations
+// Text is written in English and looked up in I18N (web/i18n.js), keyed by the English text.
+// {name} placeholders are filled from vars. Missing translations fall back to English.
+const LANGS = { en: "English", fr: "Français", ar: "العربية", es: "Español", de: "Deutsch" };
+const STEAM_TO_PANEL = { english: "en", french: "fr", arabic: "ar", spanish: "es", latam: "es", german: "de" };
+let LANG = "en", DICT = {};
+function tr(key, vars) {
+  let s = DICT[key] || key;
+  if (vars && typeof vars === "object") s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+  return s;
+}
+const trn = (n, one, many, vars = {}) => tr(n === 1 ? one : many, { n, ...vars });
+let errPatterns = null;
+function trErr(msg) {   // messages from the server: exact match, or a key with {placeholders}
+  if (!msg || LANG === "en") return msg;
+  if (DICT[msg]) return DICT[msg];
+  errPatterns = errPatterns || Object.keys(DICT).filter((k) => k.includes("{")).map((k) => {
+    const names = [...k.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+    const rx = new RegExp("^" + k.split(/\{\w+\}/).map((x) => x.replace(/[.*+?^$()|[\]\\]/g, "\\$&")).join("(.+?)") + "$");
+    return { k, rx, names };
+  });
+  for (const { k, rx, names } of errPatterns) {
+    const m = rx.exec(msg);
+    if (m) return tr(k, Object.fromEntries(names.map((n, i) => [n, m[i + 1]])));
+  }
+  return msg;
+}
+function setLanguage(lang) {
+  LANG = LANGS[lang] ? lang : "en";
+  DICT = (typeof I18N !== "undefined" && I18N[LANG]) || {};
+  errPatterns = null;
+  document.documentElement.lang = LANG;
+  document.documentElement.dir = LANG === "ar" ? "rtl" : "ltr";
+  // the parts of index.html that are not built here
+  document.querySelectorAll("#tabs a").forEach((a) => { a.textContent = tr({ library: "Library", themes: "Themes", settings: "Settings", activity: "Activity" }[a.dataset.view]); });
+  const restart = $("#restart-steam");
+  restart.textContent = tr("Restart Steam");
+  restart.title = tr("Restart Steam to load new artwork or themes");
+  $("#modal-close").setAttribute("aria-label", tr("Close"));
+  $("#busy-text").textContent = tr("Working...");
+}
+
+// ---------------------------------------------------------------- helpers
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === false || v == null) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "bg") el.style.backgroundImage = `url("${v}")`;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+  return el;
+}
+const safeUrl = (u) => (typeof u === "string" && /^https:\/\//i.test(u) ? u : null);
+
+async function api(path, body) {
+  const opts = { headers: { "X-Token": TOKEN } };
+  if (body !== undefined) {
+    opts.method = "POST";
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+const artUrl = (account, file) => `/api/art/${account}/${file}?t=${encodeURIComponent(TOKEN)}&v=${Date.now()}`;
+
+function toast(msg, opts = {}) {
+  const t = h("div", { class: "toast" + (opts.error ? " err" : "") }, msg);
+  if (opts.action) t.append(h("div", { class: "t-actions" }, h("button", { class: "btn btn-sm", onclick: () => { opts.action.fn(); t.remove(); } }, opts.action.label)));
+  $("#toasts").append(t);
+  setTimeout(() => t.remove(), opts.ms || 5000);
+}
+const restartToast = (msg) => toast(msg, { ms: 9000, action: { label: tr("Restart Steam now"), fn: restartSteam } });
+
+async function busy(text, fn) {
+  $("#busy-text").textContent = text;
+  $("#busy").classList.remove("hidden");
+  try { return await fn(); } finally { $("#busy").classList.add("hidden"); }
+}
+
+function openModal(content) {
+  const body = $("#modal-body");
+  body.replaceChildren(content);
+  $("#modal").classList.remove("hidden");
+}
+function closeModal() { $("#modal").classList.add("hidden"); }
+$("#modal-close").onclick = closeModal;
+$("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
+document.addEventListener("keydown", (e) => {
+  const modalOpen = !$("#modal").classList.contains("hidden");
+  if (e.key === "Escape" && modalOpen) { closeModal(); return; }
+  if (!modalOpen && state.libKeys) state.libKeys(e);   // Library: Ctrl+A, Escape
+});
+
+// ---------------------------------------------------------------- status + theme colours
+async function refreshStatus() {
+  try {
+    state.status = await api("/api/status");
+    const pill = $("#steam-pill");
+    pill.classList.toggle("on", state.status.steam_running);
+    pill.lastChild.textContent = state.status.steam_running ? tr("Steam running") : tr("Steam closed");
+  } catch { /* server gone */ }
+}
+
+async function applyThemeColors() {
+  const root = document.documentElement.style;
+  ["--bg", "--panel", "--text", "--accent"].forEach((v) => root.removeProperty(v));
+  if (localStorage.getItem("followTheme") === "0") return;
+  try {
+    const pal = await api("/api/theme-colors");
+    if (!pal) return;
+    for (const k of ["bg", "panel", "text", "accent"]) if (pal[k]) root.setProperty("--" + k, pal[k]);
+  } catch { /* keep defaults */ }
+}
+
+async function restartSteam() {
+  try {
+    const r = await busy(tr("Restarting Steam..."), () => api("/api/steam/restart", {}));
+    toast(r.started ? tr("Steam restarted.") : tr("Steam closed but did not start again. Start it yourself."), { error: !r.started });
+  } catch (e) { toast(tr("Could not restart Steam: {error}", { error: trErr(e.message) }), { error: true }); }
+  refreshStatus();
+}
+$("#restart-steam").onclick = restartSteam;
+
+// ---------------------------------------------------------------- router
+const views = { library: renderLibrary, add: renderAddGames, themes: renderThemes, settings: renderSettings, activity: renderActivity };
+const tabOf = { add: "library" };
+function route() {
+  const game = /^#game-(\d+)$/.exec(location.hash);
+  if (game) {
+    // deep link to one game's page: #game-<shortcut id>
+    document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("active", a.dataset.view === "library"));
+    renderLibrary().then(() => {
+      const s = state.shortcuts.find((x) => String(x.sid) === game[1]);
+      if (s) gamePage(s);
+    });
+    return;
+  }
+  const name = (location.hash || "#library").slice(1);
+  const fn = views[name] || renderLibrary;
+  const tab = views[name] ? (tabOf[name] || name) : "library";
+  document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("active", a.dataset.view === tab));
+  closeModal();
+  state.libKeys = null;
+  fn();
+}
+window.addEventListener("hashchange", route);
+
+// ---------------------------------------------------------------- LIBRARY
+async function renderLibrary() {
+  view.replaceChildren(h("div", { class: "empty" }, tr("Loading your non-Steam games...")));
+  try { [state.shortcuts, state.proton] = await Promise.all([api("/api/shortcuts"), api("/api/proton").catch(() => null)]); }
+  catch (e) { view.replaceChildren(h("div", { class: "empty" }, tr("Could not read your Steam library: {error}", { error: trErr(e.message) }))); return; }
+
+  const grid = h("div", { class: "grid" });
+  const missing = state.shortcuts.filter((s) => !s.art.cover && !s.installer).length;
+  const seg = h("div", { class: "seg" });
+  const gone = state.shortcuts.filter((s) => s.missing);
+  for (const [key, label] of [["all", tr("All")], ["missing", tr("Missing art")], ["skipped", tr("Not matched")], ["gone", tr("Missing files ({n})", { n: gone.length })]]) {
+    seg.append(h("button", { class: state.filter === key ? "active" : "", onclick: () => { state.filter = key; renderLibrary(); } }, label));
+  }
+  const search = h("input", { type: "search", placeholder: tr("Search games"), value: state.query });
+  search.addEventListener("input", () => { state.query = search.value; fill(); });
+
+  // selection: Ctrl+click, Shift+click for a range, Ctrl+A, or the Select button
+  const key = (s) => `${s.account}:${s.sid}`;
+  const sel = state.sel;
+  for (const k of [...sel]) if (!state.shortcuts.some((s) => key(s) === k)) sel.delete(k);
+  let visible = [], anchor = null;
+  const selBtn = h("button", { class: "btn btn-ghost", title: tr("Or hold Ctrl and click games"),
+    onclick: () => { state.selectMode = !state.selectMode; if (!state.selectMode) sel.clear(); refreshSel(); } });
+  const selBar = h("div", { class: "g-foot sel-bar" });
+  const picked = () => state.shortcuts.filter((s) => sel.has(key(s)));
+  function click(e, s, i) {
+    if (e.shiftKey && anchor !== null) {
+      const [a, b] = [Math.min(anchor, i), Math.max(anchor, i)];
+      visible.slice(a, b + 1).forEach((x) => sel.add(key(x)));
+    } else if (e.ctrlKey || e.metaKey || state.selectMode || sel.size) {
+      sel.has(key(s)) ? sel.delete(key(s)) : sel.add(key(s));
+      anchor = i;
+    } else { gamePage(s); return; }
+    e.preventDefault();
+    refreshSel();
+  }
+  function refreshSel() {
+    grid.querySelectorAll(".card").forEach((c) => c.classList.toggle("selected", sel.has(c.dataset.key)));
+    selBtn.textContent = state.selectMode || sel.size ? tr("Done") : tr("Select");
+    const n = sel.size;
+    selBar.classList.toggle("hidden", !n && !state.selectMode);
+    const pr = state.proton;
+    let tool = null;
+    if (pr && !pr.windows && n) {
+      tool = h("select", {}, h("option", { value: "", disabled: true, selected: true }, tr("Change Proton...")),
+        h("option", { value: "-" }, tr("No Proton (Linux app)")), ...pr.tools.map((t) => h("option", { value: t.id }, t.name)));
+      tool.addEventListener("change", () => {
+        const label = tool.selectedOptions[0].textContent;
+        setProtonMany(picked(), tool.value === "-" ? "" : tool.value, label);
+      });
+    }
+    selBar.replaceChildren(
+      h("span", { class: "sub sel-count" }, n ? tr("{n} selected", { n }) : tr("Click games to select them (Shift+click for a range, Ctrl+A for all)")),
+      h("button", { class: "btn btn-ghost btn-sm", onclick: () => { visible.forEach((x) => sel.add(key(x))); refreshSel(); } }, tr("Select all shown")),
+      n ? h("button", { class: "btn btn-ghost btn-sm", onclick: () => { sel.clear(); refreshSel(); } }, tr("Clear")) : "",
+      tool,
+      n ? h("button", { class: "btn btn-danger", onclick: () => removeGames(picked()) }, tr("Remove {n} from Steam", { n })) : "");
+  }
+  state.libKeys = (e) => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName);
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && !typing) {
+      e.preventDefault(); visible.forEach((x) => sel.add(key(x))); refreshSel();
+    } else if (e.key === "Escape" && (sel.size || state.selectMode)) {
+      sel.clear(); state.selectMode = false; refreshSel();
+    }
+  };
+
+  view.replaceChildren(
+    h("div", { class: "page-head" },
+      h("div", {}, h("h1", {}, tr("Non-Steam games")),
+        h("div", { class: "sub" }, tr("{n} shortcuts · {m} without artwork", { n: state.shortcuts.length, m: missing }))),
+      h("div", { class: "toolbar" }, search, seg,
+        state.filter === "gone" && gone.length > 0 && h("button", { class: "btn btn-danger", onclick: () => removeGames(gone) }, tr("Remove all {n} from Steam", { n: gone.length })),
+        selBtn,
+        h("button", { class: "btn btn-ghost", onclick: runNow, disabled: missing === 0 }, tr("Fetch missing art")),
+        h("button", { class: "btn btn-green", onclick: () => { location.hash = "#add"; } }, "+ " + tr("Add games")))),
+    grid, selBar);
+  function fill() {
+    const q = state.query.toLowerCase();
+    const list = state.shortcuts.filter((s) =>
+      (!q || s.name.toLowerCase().includes(q) || s.exe.toLowerCase().includes(q)) &&
+      (state.filter === "all" || (state.filter === "missing" && !s.art.cover) || (state.filter === "skipped" && s.skipped) ||
+       (state.filter === "gone" && s.missing)));
+    visible = list;
+    anchor = null;
+    grid.replaceChildren(...list.map((s, i) => card(s, (e) => click(e, s, i), key(s))));
+    if (!list.length) grid.replaceChildren(h("div", { class: "empty" }, state.shortcuts.length ? tr("Nothing matches this filter.") : tr("No non-Steam games yet. Click Add games to pick some from your game folders.")));
+    refreshSel();
+  }
+  fill();
+}
+
+function card(s, onclick, key) {
+  const badges = h("div", { class: "badges" },
+    s.installer && h("span", { class: "chip" }, tr("Installer")),
+    !s.art.cover && !s.installer && h("span", { class: "chip warn" }, tr("No art")),
+    s.skipped && h("span", { class: "chip bad" }, tr("Not matched")),
+    s.missing && h("span", { class: "chip bad", title: tr("The game's file is gone: {path}", { path: s.exe }) }, tr("Files missing")));
+  const cover = h("div", { class: "cover" },
+    s.art.cover ? h("img", { src: artUrl(s.account, s.art.cover), alt: "", loading: "lazy" }) : h("div", { class: "placeholder" }, s.name),
+    badges);
+  cover.append(h("span", { class: "sel-check" }, "✓"));
+  return h("div", { class: "card", "data-key": key, onclick }, cover, h("div", { class: "card-title", title: s.name }, s.name));
+}
+
+async function runNow() {
+  try {
+    const r = await busy(tr("Looking up artwork for games without any..."), () => api("/api/run-now", {}));
+    if (r.added.length) restartToast(tr("Artwork added for {names}.", { names: r.added.join(", ") }));
+    else toast(tr("No new matches. Open a game to pick its artwork by hand."));
+  } catch (e) { toast(e.message, { error: true }); }
+  renderLibrary();
+}
+
+function gamePage(s) {
+  const hero = h("div", { class: "hero" });
+  if (s.art.hero) hero.style.backgroundImage = `url("${artUrl(s.account, s.art.hero)}")`;
+  hero.append(s.art.logo ? h("img", { class: "logo", src: artUrl(s.account, s.art.logo), alt: s.name }) : h("h2", { class: "logo" }, s.name));
+
+  const kinds = ["cover", "wide", "hero", "logo", "icon"].map((k) => h("span", { class: "chip " + (s.art[k] ? "ok" : "") }, (s.art[k] ? "✓ " : "") + tr(k)));
+  const results = h("div", { class: "results" });
+  const q = h("input", { type: "search", placeholder: tr("Search the Steam store"), value: s.name.replace(/\.exe$/i, "") });
+  const doSearch = async () => {
+    results.replaceChildren(h("div", { class: "mono" }, tr("Searching...")));
+    try {
+      const items = await api("/api/search?q=" + encodeURIComponent(q.value));
+      results.replaceChildren(...items.map((it) => h("div", { class: "result", onclick: () => setArt(s, it.id, it.name) },
+        safeUrl(it.tiny_image) && h("img", { src: it.tiny_image, alt: "" }), h("span", {}, it.name), h("span", { class: "rid" }, "#" + it.id))));
+      if (!items.length) results.replaceChildren(h("div", { class: "mono" }, tr("No results.")));
+    } catch (e) { results.replaceChildren(h("div", { class: "mono" }, trErr(e.message))); }
+  };
+  q.addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch(); });
+
+  openModal(h("div", {},
+    hero,
+    h("div", { class: "game-body" },
+      h("div", { class: "game-bar" },
+        h("button", { class: "btn btn-green", onclick: () => setArt(s) }, tr("Find artwork automatically")),
+        Object.keys(s.art).length > 0 && h("button", { class: "btn btn-ghost", onclick: () => removeArt(s) }, tr("Remove artwork")),
+        h("span", { class: "chips" }, ...kinds)),
+      h("div", { class: "mono" }, s.exe, s.missing ? " " + tr("(file not found)") : ""),
+      h("div", { class: "section-title" }, tr("Pick a different game")),
+      h("div", { class: "toolbar" }, q, h("button", { class: "btn btn-ghost", onclick: doSearch }, tr("Search"))),
+      results,
+      h("div", { class: "section-title" }, tr("In Steam")),
+      protonRow(s),
+      h("div", { class: "manage-row" },
+        h("div", {}, h("b", {}, tr("Remove from Steam")),
+          h("small", {}, tr("Takes it off your Steam library with its artwork. The game's own files stay where they are."))),
+        h("button", { class: "btn btn-danger btn-sm", onclick: () => removeGames([s]) }, tr("Remove"))))));
+}
+
+function protonRow(s) {
+  const pr = state.proton;
+  if (!pr || pr.windows) return null;
+  const cur = pr.mappings[String(s.sid)] || "";
+  const tools = pr.tools.some((t) => t.id === cur) || !cur ? pr.tools : [...pr.tools, { id: cur, name: tr("{name} (not installed)", { name: cur }) }];
+  const sel = h("select", {},
+    h("option", { value: "", selected: !cur }, tr("No Proton (Linux app)")),
+    ...tools.map((t) => h("option", { value: t.id, selected: t.id === cur }, t.name)));
+  const save = h("button", { class: "btn btn-sm", disabled: true, onclick: () => setProton(s, sel.value, sel.selectedOptions[0].textContent) }, tr("Save"));
+  sel.addEventListener("change", () => { save.disabled = sel.value === cur; });
+  return h("div", { class: "manage-row" },
+    h("div", {}, h("b", {}, tr("Proton version")),
+      h("small", {}, /\.exe$/i.test(s.exe) && !cur ? tr("This is a Windows game with no Proton set, so it will not start. Pick one.") : tr("Which Proton runs this game. Saving restarts Steam."))),
+    h("div", { class: "row-actions" }, sel, save));
+}
+
+const setProton = (s, tool, label) => setProtonMany([s], tool, label);
+
+async function setProtonMany(list, tool, label) {
+  const what = list.length === 1 ? `"${list[0].name}"` : tr("{n} games", { n: list.length });
+  const running = state.status && state.status.steam_running;
+  if (!confirm(tr("Use {tool} for {what}?", { tool: label, what }) + (running ? " " + tr("Steam will close and reopen.") : ""))) { renderLibrary(); return; }
+  try {
+    const r = await busy(tr("Setting {tool} for {what}...", { tool: label, what }), () => api("/api/games/proton", { games: list.map((x) => ({ sid: x.sid, tool })) }));
+    if (r.was_running && !r.restarted) toast(tr("Saved, but Steam did not start again. Start it yourself."), { error: true, ms: 9000 });
+    else toast((list.length === 1 ? tr("{name} now uses {tool}.", { name: list[0].name, tool: label }) : tr("{n} games now use {tool}.", { n: list.length, tool: label })) + (r.was_running ? " " + tr("Steam is restarting.") : ""));
+    state.sel.clear(); state.selectMode = false;
+    closeModal();
+  } catch (e) { toast(tr("Could not change Proton: {error}", { error: trErr(e.message) }), { error: true, ms: 9000 }); }
+  refreshStatus();
+  renderLibrary();
+}
+
+async function removeGames(list) {
+  const what = list.length === 1 ? `"${list[0].name}"` : tr("{n} games", { n: list.length });
+  const running = state.status && state.status.steam_running;
+  if (!confirm(tr("Remove {what} from Steam?", { what }) + "\n\n" + tr("Their artwork and Proton setting go too. The game files are not deleted.") +
+    (running ? "\n\n" + tr("Steam will close and reopen.") : ""))) return;
+  try {
+    const r = await busy(tr("Removing {what}...", { what }), () => api("/api/games/remove", { games: list.map((x) => ({ account: x.account, sid: x.sid })) }));
+    if (r.was_running && !r.restarted) toast(tr("Removed, but Steam did not start again. Start it yourself."), { error: true, ms: 9000 });
+    else toast((r.removed.length === 1 ? tr("Removed {name}.", { name: r.removed[0].name }) : tr("Removed {n} games.", { n: r.removed.length })) + (r.was_running ? " " + tr("Steam is restarting.") : ""));
+    if (state.filter === "gone") state.filter = "all";
+    state.sel.clear(); state.selectMode = false;
+    closeModal();
+  } catch (e) { toast(tr("Could not remove: {error}", { error: trErr(e.message) }), { error: true, ms: 9000 }); }
+  refreshStatus();
+  renderLibrary();
+}
+
+async function setArt(s, appid, name) {
+  try {
+    const r = await busy(tr("Downloading artwork..."), () => api("/api/shortcuts/fetch", { account: s.account, sid: s.sid, appid, name }));
+    if (!r.ok) { toast(trErr(r.message) || tr("Nothing could be downloaded."), { error: true }); return; }
+    restartToast(tr("Artwork from {game} applied ({kinds}).", { game: r.matched, kinds: r.downloaded.map((k) => tr(k)).join(", ") }));
+    closeModal();
+    renderLibrary();
+  } catch (e) { toast(e.message, { error: true }); }
+}
+
+async function removeArt(s) {
+  if (!confirm(tr("Remove all artwork for \"{name}\"?", { name: s.name }))) return;
+  await api("/api/shortcuts/remove-art", { account: s.account, sid: s.sid });
+  closeModal();
+  renderLibrary();
+}
+
+// ---------------------------------------------------------------- ADD GAMES
+async function renderAddGames() {
+  view.replaceChildren(h("div", { class: "empty" }, tr("Looking through your game folders...")));
+  let d;
+  try { d = await api("/api/games/scan"); }
+  catch (e) { view.replaceChildren(h("div", { class: "empty" }, tr("Could not scan your game folders: {error}", { error: trErr(e.message) }))); return; }
+
+  const linux = !d.windows;
+  const toolSelect = (value) => h("select", {}, ...d.tools.map((t) => h("option", { value: t.id, selected: t.id === value }, t.name)));
+  const isNative = (exe) => !/\.exe$/i.test(exe);
+  const fresh = d.games.filter((g) => !g.added);
+  const added = d.games.filter((g) => g.added);
+  const rows = [];
+
+  // folders
+  const folderBox = h("div", { class: "folders" });
+  const showFolders = () => folderBox.replaceChildren(
+    h("span", { class: "sub" }, d.folders.length ? tr("Looking in") : tr("No game folder set.")),
+    ...d.folders.map((f) => h("code", {}, f)),
+    h("button", { class: "btn btn-ghost btn-sm", onclick: editFolders }, d.folders.length ? tr("Change folders") : tr("Choose folders")),
+    ...(d.suggested || []).map((f) => h("span", { class: "suggest" }, h("span", { class: "sub" }, tr("Also found:")), h("code", {}, f),
+      h("button", { class: "btn btn-ghost btn-sm", title: tr("A Games folder on an SD card or another drive"), onclick: async () => {
+        try { await api("/api/settings", { game_folders: [...d.folders, f] }); renderAddGames(); }
+        catch (e) { toast(e.message, { error: true }); }
+      } }, tr("Add")))));
+  function editFolders() {
+    const ta = h("textarea", { rows: 3, placeholder: linux ? "/home/you/Games" : "D:\\Games" });
+    ta.value = d.folders.join("\n");
+    folderBox.replaceChildren(h("div", { class: "folder-edit" },
+      h("div", { class: "sub" }, tr("One folder per line. Each folder inside it is treated as one game.")), ta,
+      h("div", { class: "row-actions" },
+        h("button", { class: "btn btn-sm", onclick: async () => {
+          try { await api("/api/settings", { game_folders: ta.value.split("\n").map((x) => x.trim()).filter(Boolean) }); renderAddGames(); }
+          catch (e) { toast(e.message, { error: true }); }
+        } }, tr("Save and scan")),
+        h("button", { class: "btn btn-ghost btn-sm", onclick: showFolders }, tr("Cancel")))));
+  }
+  showFolders();
+
+  // one row per game
+  function row(g) {
+    const check = h("input", { type: "checkbox", checked: true });
+    const name = h("input", { type: "text", value: g.name, class: "g-name" });
+    const rel = (p) => p.startsWith(g.folder) ? p.slice(g.folder.length + 1) : p;
+    const exe = h("select", { class: "g-exe", title: tr("The file Steam will start") },
+      ...g.exes.map((p) => h("option", { value: p, selected: p === g.exe }, rel(p))));
+    const tool = linux ? toolSelect(d.default_tool) : null;
+    const opts = h("input", { type: "text", class: "g-opts", placeholder: tr("Launch options (optional)") });
+    const toolCell = h("div", { class: "g-tool" });
+    const syncTool = () => {
+      if (!linux) return;
+      toolCell.replaceChildren(isNative(exe.value) ? h("span", { class: "chip", title: tr("Runs without Proton") }, tr("Linux app")) : tool);
+    };
+    exe.addEventListener("change", syncTool);
+    syncTool();
+    const img = g.match && safeUrl(g.match.image);
+    const r = h("div", { class: "g-row" },
+      check,
+      h("div", { class: "g-thumb" }, img ? h("img", { src: img, alt: "", loading: "lazy", referrerpolicy: "no-referrer", onerror: (e) => e.target.remove() }) : ""),
+      h("div", { class: "g-main" },
+        name,
+        h("div", { class: "g-sub" },
+          g.match ? h("span", { class: "chip ok", title: tr("Artwork comes from this Steam store page") }, tr("Artwork: {name}", { name: g.match.name }))
+                  : h("span", { class: "chip warn", title: tr("No Steam store page found, so no artwork. You can pick one later from the Library.") }, tr("No artwork found")),
+          h("span", { class: "mono", title: g.folder }, g.folder.split(/[\\/]/).pop()))),
+      h("div", { class: "g-side" }, exe, toolCell, opts));
+    check.addEventListener("change", () => { r.classList.toggle("off", !check.checked); count(); });
+    rows.push({ g, check, name, exe, tool, opts });
+    return r;
+  }
+
+  const addBtn = h("button", { class: "btn btn-green", onclick: submit });
+  const count = () => {
+    const n = rows.filter((x) => x.check.checked).length;
+    addBtn.textContent = n ? trn(n, "Add 1 game to Steam", "Add {n} games to Steam") : tr("Add to Steam");
+    addBtn.disabled = !n || (d.game_mode && d.steam_running);
+  };
+
+  const allTool = linux && fresh.some((g) => !isNative(g.exe)) ? toolSelect(d.default_tool) : null;
+  if (allTool) allTool.addEventListener("change", () => rows.forEach((x) => { if (x.tool) x.tool.value = allTool.value; }));
+
+  const list = h("div", { class: "g-list" }, ...fresh.map(row));
+  view.replaceChildren(
+    h("div", { class: "page-head" },
+      h("div", {}, h("h1", {}, tr("Add games")),
+        h("div", { class: "sub" }, tr("Pick games from your folders. Names, artwork and Proton are filled in for you."))),
+      h("div", { class: "toolbar" },
+        h("button", { class: "btn btn-ghost", onclick: () => renderAddGames() }, tr("Scan again")),
+        h("a", { class: "btn btn-ghost", href: "#library" }, tr("Back to library")))),
+    folderBox,
+    d.game_mode && d.steam_running ? h("div", { class: "notice warn" }, h("div", {},
+      h("h3", {}, tr("Switch to Desktop Mode to add games")),
+      h("p", {}, tr("Adding games restarts Steam, and in Game Mode that would end your session. Steam button > Power > Switch to Desktop, then open this page again.")))) : "",
+    fresh.length
+      ? h("div", {},
+          h("div", { class: "g-head" },
+            h("label", { class: "g-all" }, (() => {
+              const all = h("input", { type: "checkbox", checked: true });
+              all.addEventListener("change", () => rows.forEach((x) => { x.check.checked = all.checked; x.check.dispatchEvent(new Event("change")); }));
+              return all;
+            })(), " " + tr("Select all")),
+            allTool && h("label", { class: "g-all" }, tr("Proton for all: "), allTool)),
+          list,
+          h("div", { class: "g-foot" },
+            h("span", { class: "sub" }, d.steam_running ? tr("Steam will close and reopen to add them.") : tr("They will show up next time you start Steam.")),
+            addBtn))
+      : h("div", { class: "empty" }, d.folders.length
+          ? tr("No new games found. Everything in these folders is already in Steam.")
+          : tr("Choose the folders where your games are, and they will show up here.")),
+    added.length ? h("details", { class: "g-added" },
+      h("summary", {}, tr("Already in Steam ({n})", { n: added.length })),
+      h("div", { class: "chips" }, ...added.map((g) => h("span", { class: "chip", title: g.added_exe || "" }, g.name)))) : "");
+  count();
+
+  async function submit() {
+    const picks = rows.filter((x) => x.check.checked).map((x) => ({
+      exe: x.exe.value, name: x.name.value.trim(), launch_options: x.opts.value.trim(),
+      tool: x.tool && !isNative(x.exe.value) ? x.tool.value : "",
+      appid: x.g.match ? x.g.match.appid : null,
+    }));
+    if (picks.some((p) => !p.name)) { toast(tr("Every game needs a name."), { error: true }); return; }
+    if (d.steam_running && !confirm(trn(picks.length, "Add 1 game?", "Add {n} games?") + " " + tr("Steam will close and reopen."))) return;
+    try {
+      const r = await busy(trn(picks.length, "Adding 1 game... (artwork first, then Steam restarts)", "Adding {n} games... (artwork first, then Steam restarts)"),
+        () => api("/api/games/add", { games: picks }));
+      const ok = r.games.filter((x) => !x.skipped).map((x) => x.name);
+      const noArt = r.games.filter((x) => !x.skipped && !(x.art || []).length).map((x) => x.name);
+      if (r.was_running && !r.restarted) toast(tr("Games added, but Steam did not start again. Start it yourself."), { error: true, ms: 9000 });
+      else toast(ok.length ? tr("Added {names}.", { names: ok.join(", ") }) + (r.was_running ? " " + tr("Steam is restarting.") : "") : tr("Nothing new to add."), { ms: 7000 });
+      if (noArt.length) toast(tr("No artwork found for {names}. Open it in the Library to pick a store page.", { names: noArt.join(", ") }), { ms: 9000 });
+      location.hash = "#library";
+    } catch (e) { toast(tr("Could not add games: {error}", { error: trErr(e.message) }), { error: true, ms: 9000 }); }
+  }
+}
+
+// ---------------------------------------------------------------- THEMES
+async function renderThemes() {
+  view.replaceChildren(h("div", { class: "empty" }, tr("Loading themes...")));
+  await refreshStatus();
+  const m = state.status.millennium;
+  let installed = { active: "default", themes: [] };
+  try { installed = await api("/api/themes/installed"); } catch { /* none */ }
+
+  const dk = state.status.deck || {};
+  const onDeck = dk.steamos || dk.steam_deck || dk.decky;
+  const head = h("div", { class: "page-head" },
+    h("div", {}, h("h1", {}, tr("Steam themes")),
+      h("div", { class: "sub" }, onDeck
+        ? tr("Game Mode themes use CSS Loader. Desktop Mode themes use Millennium.")
+        : tr("Powered by Millennium. Applying a theme restarts Steam."))));
+
+  const notice = m.installed
+    ? null
+    : h("div", { class: "notice warn" }, h("div", {},
+        h("h3", {}, tr("Millennium is not installed")),
+        h("p", {}, tr("Themes are loaded into Steam by Millennium, a free open-source mod loader. Install it once, start Steam, then come back here.")),
+        state.status.platform === "windows"
+          ? h("p", {}, tr("Windows: run the "), h("a", { href: "https://github.com/SteamClientHomebrew/Installer/releases/latest", target: "_blank", rel: "noopener" }, tr("Millennium installer")), ".")
+          : h("p", {}, tr("Arch Linux: "), h("code", {}, "yay -S millennium"), "  ·  " + tr("other distros: see") + " ",
+              h("a", { href: "https://docs.steambrew.app/users/getting-started/installation", target: "_blank", rel: "noopener" }, tr("the install guide")), "."),
+        h("p", {}, h("small", {}, tr("Flatpak and Snap versions of Steam are not supported by Millennium.")))));
+
+  // installed
+  const instGrid = h("div", { class: "theme-grid" });
+  const defaultCard = themeCard({ name: tr("Default Steam"), author: "Valve", description: tr("Steam's normal look, no theme applied."), folder: "default" },
+    { active: installed.active === "default", installedMode: true });
+  instGrid.append(defaultCard, ...installed.themes.map((t) => themeCard(t, { active: installed.active === t.folder, installedMode: true })));
+
+  // gallery
+  const galGrid = h("div", { class: "theme-grid" }, h("div", { class: "empty" }, tr("Loading the theme library...")));
+  const tagRow = h("div", { class: "tag-row" });
+  const installedByRepo = new Set(installed.themes.map((t) => t.folder.toLowerCase()));
+
+  // community (GitHub, not reviewed): only loaded when asked for
+  const comGrid = h("div", { class: "theme-grid" });
+  const comBar = h("div", { class: "toolbar" });
+  const linkInput = h("input", { type: "text", class: "link-input", placeholder: "https://github.com/owner/repo" });
+  const linkBtn = h("button", { class: "btn btn-sm", disabled: !m.installed, onclick: () => installFromLink(linkInput.value) }, tr("Install from link"));
+  linkInput.addEventListener("keydown", (e) => { if (e.key === "Enter" && m.installed) installFromLink(linkInput.value); });
+
+  const search = h("input", { type: "search", placeholder: tr("Search themes"), value: state.themeQuery });
+  const deck = onDeck ? deckSection(dk) : null;
+  const desktopOnly = onDeck ? h("div", { class: "notice" }, h("div", {},
+    h("h3", {}, tr("Desktop only")),
+    h("p", {}, tr("The themes below change Steam in Desktop Mode. They do nothing in Game Mode: for that, use the Game Mode themes above.")))) : null;
+
+  view.replaceChildren(head,
+    h("div", { class: "toolbar search-bar" }, search),
+    ...(deck ? deck.parts : []),
+    onDeck ? h("h2", { class: "group-title" }, tr("Desktop Mode themes (Millennium)")) : "",
+    desktopOnly || "", notice || "",
+    h("div", { class: "section-title" }, tr("Installed")), instGrid,
+    h("div", { class: "section-title" }, tr("Browse themes")),
+    h("div", { class: "toolbar" }, h("button", { class: "btn btn-ghost btn-sm", onclick: () => loadGallery(true) }, tr("Refresh list"))),
+    tagRow, galGrid,
+    h("div", { class: "section-title" }, tr("Community themes")),
+    h("div", { class: "notice warn" }, h("div", {},
+      h("h3", {}, tr("Not reviewed by Millennium")),
+      h("p", {}, tr("These themes come straight from GitHub. Nobody has checked them. A theme that runs scripts can do anything you can do in Steam while you are logged in, so prefer popular, recently updated themes from authors you trust.")))),
+    h("div", { class: "link-row" }, linkInput, linkBtn),
+    comBar, comGrid);
+
+  function fillCommunity() {
+    const q = state.themeQuery.toLowerCase();
+    const list = (state.community || []).filter((t) => !q || `${t.name} ${t.author} ${t.description} ${t.owner}`.toLowerCase().includes(q));
+    comGrid.replaceChildren(...list.map((t) => themeCard(t, { community: true, installed: installedByRepo.has(t.repo.toLowerCase()), canInstall: m.installed })));
+    if (!list.length) comGrid.replaceChildren(h("div", { class: "empty" }, tr("No community themes match.")));
+  }
+  async function loadCommunity(refresh) {
+    comBar.replaceChildren(h("span", { class: "sub" }, tr("Searching GitHub...")));
+    comGrid.replaceChildren(h("div", { class: "empty" }, tr("Searching GitHub for Millennium themes. The first time takes up to a minute.")));
+    try { state.community = await api("/api/themes/community" + (refresh ? "?refresh=1" : "")); }
+    catch (e) {
+      comGrid.replaceChildren(h("div", { class: "empty" }, tr("Could not load community themes: {error}", { error: trErr(e.message) })));
+      comBar.replaceChildren(h("button", { class: "btn btn-ghost btn-sm", onclick: () => loadCommunity(false) }, tr("Try again")));
+      return;
+    }
+    comBar.replaceChildren(h("span", { class: "sub" }, tr("{n} themes, most popular first", { n: state.community.length })),
+      h("button", { class: "btn btn-ghost btn-sm", onclick: () => loadCommunity(true) }, tr("Refresh list")));
+    fillCommunity();
+  }
+  if (state.community) { loadCommunity(false); }
+  else comGrid.replaceChildren(h("div", { class: "empty" },
+    h("button", { class: "btn", onclick: () => loadCommunity(false) }, tr("Show community themes"))));
+
+  function fillGallery() {
+    const q = state.themeQuery.toLowerCase();
+    const list = (state.gallery || []).filter((t) =>
+      (!q || `${t.name} ${t.author} ${t.description}`.toLowerCase().includes(q)) &&
+      (!state.themeTag || (t.tags || []).includes(state.themeTag)));
+    galGrid.replaceChildren(...list.map((t) => themeCard(t, { installed: installedByRepo.has(t.repo.toLowerCase()), canInstall: m.installed })));
+    if (!list.length) galGrid.replaceChildren(h("div", { class: "empty" }, tr("No themes match.")));
+  }
+  async function loadGallery(refresh) {
+    galGrid.replaceChildren(h("div", { class: "empty" }, tr("Loading the theme library...")));
+    try { state.gallery = await api("/api/themes/gallery" + (refresh ? "?refresh=1" : "")); }
+    catch (e) { galGrid.replaceChildren(h("div", { class: "empty" }, tr("Could not load themes: {error}", { error: trErr(e.message) }))); return; }
+    const tags = [...new Set(state.gallery.flatMap((t) => t.tags || []))].sort().slice(0, 30);
+    tagRow.replaceChildren(...tags.map((tag) => h("span", {
+      class: "chip clickable" + (state.themeTag === tag ? " on" : ""),
+      onclick: () => { state.themeTag = state.themeTag === tag ? null : tag; loadGallery(false); },
+    }, tag)));
+    fillGallery();
+  }
+  search.addEventListener("input", () => { state.themeQuery = search.value; fillGallery(); if (state.community) fillCommunity(); if (deck) deck.fill(); });
+  state.gallery ? (await loadGallery(false)) : loadGallery(false);
+}
+
+// Game Mode themes: CSS Loader (a Decky Loader plugin) and deckthemes.com
+function deckSection(dk) {
+  const instGrid = h("div", { class: "theme-grid" }, h("div", { class: "empty" }, tr("Loading...")));
+  const galGrid = h("div", { class: "theme-grid" }, h("div", { class: "empty" }, tr("Loading Deck themes...")));
+  const tagRow = h("div", { class: "tag-row" });
+  const bar = h("div", { class: "toolbar" });
+  let have = [];
+  let shown = 24;
+  const link = (href, text) => h("a", { href, target: "_blank", rel: "noopener" }, text);
+  const notice = dk.css_loader
+    ? h("div", { class: "notice" }, h("div", {},
+        h("h3", {}, tr("How to turn a theme on")),
+        h("p", {}, tr("Install themes here, then in Game Mode press the ··· button, open CSS Loader and switch the theme on. Its options are there too."))))
+    : h("div", { class: "notice warn" }, h("div", {},
+        h("h3", {}, dk.decky ? tr("CSS Loader is not installed") : tr("Decky Loader is not installed")),
+        dk.decky
+          ? h("p", {}, tr("In Game Mode, press the ··· button, open Decky, open its store and install CSS Loader. Then come back here."))
+          : h("p", {}, tr("Game Mode themes are loaded by CSS Loader, a plugin for Decky Loader. Install Decky from "),
+              link("https://decky.xyz", "decky.xyz"), " " + tr("in Desktop Mode, then install CSS Loader from Decky's store in Game Mode."))));
+
+  const fillInstalled = () => {
+    const pic = (t) => (state.deckThemes || []).find((g) => [g.name, g.theme_name].some((n) => n && n.toLowerCase() === t.name.toLowerCase()));
+    instGrid.replaceChildren(...have.map((t) => deckCard({ ...t, header_image: (pic(t) || {}).header_image }, { installedMode: true })));
+    if (!have.length) instGrid.replaceChildren(h("div", { class: "empty" }, tr("No Game Mode themes installed yet.")));
+  };
+  const isInstalled = (t) => have.some((x) => [t.name, t.theme_name].some((n) => n && n.toLowerCase() === x.name.toLowerCase()));
+  function fill() {
+    const q = state.themeQuery.toLowerCase();
+    const list = (state.deckThemes || []).filter((t) =>
+      (!q || `${t.name} ${t.author} ${t.tags.join(" ")}`.toLowerCase().includes(q)) &&
+      (!state.deckTag || t.tags.includes(state.deckTag)));
+    galGrid.replaceChildren(...list.slice(0, shown).map((t) => deckCard(t, { installed: isInstalled(t), can: dk.css_loader })));
+    if (list.length > shown) galGrid.append(h("div", { class: "more" },
+      h("button", { class: "btn btn-ghost", onclick: () => { shown += 48; fill(); } }, tr("Show more ({n} left)", { n: list.length - shown }))));
+    if (!list.length) galGrid.replaceChildren(h("div", { class: "empty" }, tr("No Deck themes match.")));
+    bar.replaceChildren(h("span", { class: "sub" }, tr("{n} themes, most downloaded first", { n: list.length })),
+      h("button", { class: "btn btn-ghost btn-sm", onclick: () => load(true) }, tr("Refresh list")));
+  }
+  async function load(refresh) {
+    try { have = await api("/api/deck/installed"); } catch { have = []; }
+    fillInstalled();
+    if (!state.deckThemes || refresh) {
+      galGrid.replaceChildren(h("div", { class: "empty" }, tr("Loading Deck themes...")));
+      try { state.deckThemes = await api("/api/deck/themes" + (refresh ? "?refresh=1" : "")); }
+      catch (e) { galGrid.replaceChildren(h("div", { class: "empty" }, tr("Could not load Deck themes: {error}", { error: trErr(e.message) }))); return; }
+    }
+    fillInstalled();   // now with preview pictures from the list
+    const tags = [...new Set(state.deckThemes.flatMap((t) => t.tags))].sort();
+    tagRow.replaceChildren(...tags.map((tag) => h("span", {
+      class: "chip clickable" + (state.deckTag === tag ? " on" : ""),
+      onclick: () => { state.deckTag = state.deckTag === tag ? null : tag; load(false); },
+    }, tag)));
+    fill();
+  }
+  load(false);
+  return {
+    fill,
+    parts: [h("h2", { class: "group-title" }, tr("Game Mode themes (CSS Loader)")), notice,
+      h("div", { class: "section-title" }, tr("Installed")), instGrid,
+      h("div", { class: "section-title" }, tr("Browse Deck themes")), bar, tagRow, galGrid],
+  };
+}
+
+const compact = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
+function deckCard(t, o) {
+  const img = safeUrl(t.header_image);
+  const chips = h("div", { class: "chips" },
+    o.installedMode ? (t.target && h("span", { class: "chip" }, t.target)) : (t.tags || []).slice(0, 3).map((x) => h("span", { class: "chip" }, x)),
+    t.version && h("span", { class: "chip" }, "v" + t.version),
+    o.installedMode && (t.enabled
+      ? h("span", { class: "chip ok", title: tr("Switched on in CSS Loader") }, tr("On"))
+      : h("span", { class: "chip", title: tr("Switch it on in Game Mode: ··· button > CSS Loader") }, tr("Off"))),
+    !o.installedMode && t.stars > 0 && h("span", { class: "chip", title: tr("Stars on deckthemes.com") }, "★ " + t.stars),
+    !o.installedMode && t.downloads > 0 && h("span", { class: "chip" }, tr("{n} downloads", { n: compact(t.downloads) })),
+    !o.installedMode && t.updated && updatedChip(t.updated, true),
+    !o.installedMode && !t.supported && h("span", { class: "chip warn" }, tr("Needs a newer CSS Loader")));
+  const actions = h("div", { class: "actions" });
+  if (o.installedMode) {
+    actions.append(h("button", { class: "btn btn-ghost btn-sm", onclick: () => removeDeckTheme(t) }, tr("Remove")));
+  } else {
+    actions.append(h("button", { class: "btn btn-sm" + (o.installed ? " btn-ghost" : ""), disabled: !o.can || !t.supported,
+      onclick: () => installDeckTheme(t, o.installed) }, o.installed ? tr("Update") : tr("Install")));
+    const url = safeUrl(t.url);
+    if (url) actions.append(h("a", { href: url, target: "_blank", rel: "noopener" }, "deckthemes ↗"));
+  }
+  return h("div", { class: "theme" + (t.enabled ? " active" : "") },
+    h("div", { class: "shot" }, img ? h("img", { src: img, alt: "", loading: "lazy", referrerpolicy: "no-referrer", onerror: (e) => e.target.remove() }) : ""),
+    h("div", { class: "info" }, h("h3", {}, t.name), t.author && h("div", { class: "by" }, tr("by {author}", { author: t.author })), chips),
+    actions);
+}
+
+async function installDeckTheme(t, update) {
+  try {
+    const r = await busy(update ? tr("Updating {name}...", { name: t.name }) : tr("Installing {name}...", { name: t.name }), () => api("/api/deck/install", { id: t.id }));
+    const extra = r.installed.length > 1 ? " " + tr("(also needed: {names})", { names: r.installed.slice(1).join(", ") }) : "";
+    toast(update ? tr("{name} updated{extra}. Your CSS Loader settings were kept.", { name: t.name, extra })
+                 : tr("{name} installed{extra}. Turn it on in Game Mode: ··· button > CSS Loader.", { name: t.name, extra }), { ms: 9000 });
+  } catch (e) { toast(tr("Install failed: {error}", { error: trErr(e.message) }), { error: true }); }
+  renderThemes();
+}
+
+async function removeDeckTheme(t) {
+  if (!confirm(tr("Remove \"{name}\"?", { name: t.name }))) return;
+  try {
+    await api("/api/deck/uninstall", { folder: t.folder });
+    toast(t.enabled ? tr("{name} removed. It stays visible until Steam restarts.", { name: t.name }) : tr("{name} removed.", { name: t.name }), { ms: 7000 });
+  } catch (e) { toast(e.message, { error: true }); }
+  renderThemes();
+}
+
+function themeCard(t, o) {
+  const img = safeUrl(t.header_image);
+  const chips = h("div", { class: "chips" },
+    ...(t.tags || []).slice(0, 4).map((x) => h("span", { class: "chip" }, x)),
+    t.has_scripts && h("span", { class: "chip warn", title: tr("This theme runs JavaScript inside Steam. Only install themes you trust.") }, tr("Runs scripts")),
+    t.has_options && h("span", { class: "chip accent", title: tr("Configure it in Steam: Settings > Millennium > Themes") }, tr("Has options")),
+    t.version && h("span", { class: "chip" }, "v" + t.version),
+    o.community && h("span", { class: "chip warn", title: tr("Not in the official Millennium store. Nobody has reviewed it.") }, tr("Not reviewed")),
+    o.community && t.stars > 0 && h("span", { class: "chip", title: tr("GitHub stars") }, "★ " + t.stars),
+    o.community && t.updated && updatedChip(t.updated));
+  const actions = h("div", { class: "actions" });
+  if (o.installedMode) {
+    if (!o.active) actions.append(h("button", { class: "btn btn-sm", onclick: () => applyTheme(t) }, tr("Apply")));
+    if (t.folder !== "default" && !o.active) actions.append(h("button", { class: "btn btn-ghost btn-sm", onclick: () => removeTheme(t) }, tr("Remove")));
+    if (o.active) actions.append(h("span", { class: "chip ok" }, "✓ " + tr("In use")));
+  } else {
+    actions.append(h("button", { class: "btn btn-sm" + (o.installed ? " btn-ghost" : ""), disabled: !o.canInstall, onclick: () => installTheme(o.community ? { ...t, community: true } : t, o.installed) },
+      o.installed ? tr("Update") : tr("Install")));
+  }
+  const repoUrl = t.url || (t.owner && t.repo ? `https://github.com/${t.owner}/${t.repo}` : null);
+  if (repoUrl) actions.append(h("a", { href: repoUrl, target: "_blank", rel: "noopener" }, "GitHub ↗"));
+
+  return h("div", { class: "theme" + (o.active ? " active" : "") },
+    h("div", { class: "shot" }, img ? h("img", { src: img, alt: "", loading: "lazy", referrerpolicy: "no-referrer", onerror: (e) => e.target.remove() }) : "",
+      o.active && h("span", { class: "chip ok badge-active" }, tr("ACTIVE"))),
+    h("div", { class: "info" }, h("h3", {}, t.name), t.author && h("div", { class: "by" }, tr("by {author}", { author: t.author })),
+      t.description && h("div", { class: "desc" }, t.description), chips),
+    actions);
+}
+
+function updatedChip(iso, calm) {
+  const d = new Date(iso + "T00:00:00Z");
+  if (isNaN(d)) return null;
+  const old = Date.now() - d.getTime() > 365 * 864e5;
+  const year = d.getUTCFullYear();
+  if (calm && old) return h("span", { class: "chip" }, tr("Updated {date}", { date: year }));  // CSS Loader themes rarely need updates
+  const monthYear = new Intl.DateTimeFormat(LANG, { month: "short", year: "numeric", timeZone: "UTC" }).format(d);
+  return old
+    ? h("span", { class: "chip bad", title: tr("May not work with the current Steam") }, tr("Not updated since {year}", { year }))
+    : h("span", { class: "chip" }, tr("Updated {date}", { date: monthYear }));
+}
+
+function confirmInstall(t) {
+  const lines = [];
+  if (t.community || t.official === false)
+    lines.push(tr("\"{name}\" is a community theme from GitHub ({repo}). It is not in the official Millennium store and nobody has reviewed it.", { name: t.name, repo: `${t.owner}/${t.repo}` }));
+  if (t.has_scripts)
+    lines.push(lines.length ? tr("It runs JavaScript inside Steam, where you are logged in. Only install it if you trust its author.")
+      : tr("\"{name}\" runs JavaScript inside Steam, where you are logged in. Only install it if you trust its author.", { name: t.name }));
+  if (!lines.length) return true;
+  return confirm(lines.join("\n\n") + "\n\n" + tr("Install it?"));
+}
+
+async function installFromLink(text) {
+  if (!text.trim()) { toast(tr("Paste a GitHub link first."), { error: true }); return; }
+  let t;
+  try { t = await busy(tr("Checking the theme..."), () => api("/api/themes/inspect?repo=" + encodeURIComponent(text.trim()))); }
+  catch (e) { toast(e.message, { error: true, ms: 8000 }); return; }
+  installTheme(t, false);
+}
+
+async function installTheme(t, update) {
+  if (!update && !confirmInstall(t)) return;
+  try {
+    await busy(update ? tr("Updating {name}...", { name: t.name }) : tr("Installing {name}...", { name: t.name }), () => api("/api/themes/install", { owner: t.owner, repo: t.repo }));
+    toast(update ? tr("{name} updated. Apply it from the Installed section.", { name: t.name }) : tr("{name} installed. Apply it from the Installed section.", { name: t.name }));
+  } catch (e) { toast(tr("Install failed: {error}", { error: trErr(e.message) }), { error: true }); }
+  renderThemes();
+}
+
+async function applyTheme(t) {
+  if (state.status.steam_running && !confirm(tr("Apply \"{name}\"?", { name: t.name }) + " " + tr("Steam will close and reopen."))) return;
+  try {
+    const r = await busy(tr("Applying {name}... Steam will restart.", { name: t.name }), () => api("/api/themes/apply", { folder: t.folder }));
+    if (r.was_running && !r.restarted) toast(tr("Theme set, but Steam did not start again. Start it yourself."), { error: true, ms: 9000 });
+    else toast(r.was_running ? tr("{name} applied. Steam is restarting.", { name: t.name }) : tr("{name} will be used next time you start Steam.", { name: t.name }));
+  } catch (e) { toast(tr("Could not apply: {error}", { error: trErr(e.message) }), { error: true }); }
+  await applyThemeColors();
+  renderThemes();
+}
+
+async function removeTheme(t) {
+  if (!confirm(tr("Remove \"{name}\"?", { name: t.name }))) return;
+  try { await api("/api/themes/uninstall", { folder: t.folder }); toast(tr("{name} removed.", { name: t.name })); }
+  catch (e) { toast(e.message, { error: true }); }
+  renderThemes();
+}
+
+// ---------------------------------------------------------------- SETTINGS
+async function renderSettings() {
+  const [s, pr, sp, sl] = await Promise.all([api("/api/settings"), api("/api/proton").catch(() => null),
+    api("/api/steam/start-page").catch(() => null), api("/api/steam/language").catch(() => null), refreshStatus()]);
+  const st = state.status;
+  let timer;
+  const save = () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      try { await api("/api/settings", s); toast(tr("Settings saved."), { ms: 1800 }); }
+      catch (e) { toast(e.message, { error: true }); }
+    }, 400);
+  };
+  const sw = (checked, onchange) => {
+    const input = h("input", { type: "checkbox" });
+    input.checked = checked;
+    input.addEventListener("change", () => onchange(input.checked));
+    return h("label", { class: "switch" }, input, h("span"));
+  };
+  const row = (title, desc, control) => h("div", { class: "row" }, h("div", { class: "label" }, h("b", {}, title), desc && h("small", {}, desc)), control);
+
+  const watcherSw = sw(st.watcher.enabled, async (on) => {
+    try {
+      const w = await api("/api/watcher", { enabled: on });
+      toast(w.enabled ? tr("Automatic artwork is on.") : tr("Automatic artwork is off."));
+    } catch (e) { toast(e.message, { error: true }); }
+    renderSettings();
+  });
+
+  const thrLabel = h("span", { class: "chip" }, Math.round(s.match_threshold * 100) + "%");
+  const thr = h("input", { type: "range", min: "0.3", max: "0.95", step: "0.05", value: String(s.match_threshold) });
+  thr.addEventListener("input", () => { s.match_threshold = parseFloat(thr.value); thrLabel.textContent = Math.round(s.match_threshold * 100) + "%"; save(); });
+
+  const ignore = h("textarea", { placeholder: tr("One folder name per line, e.g. Repacks") });
+  ignore.value = (s.ignore_folders || []).join("\n");
+  ignore.addEventListener("input", () => { s.ignore_folders = ignore.value.split("\n"); save(); });
+
+  const artNames = { cover: [tr("Cover"), tr("Portrait box art in the library grid")], wide: [tr("Wide banner"), tr("Shown in recent games and lists")],
+    hero: [tr("Hero"), tr("Big banner at the top of the game page")], logo: [tr("Logo"), tr("Drawn over the hero banner")], icon: [tr("Icon"), tr("Small icon in the game list")] };
+
+  view.replaceChildren(
+    h("div", { class: "page-head" }, h("div", {}, h("h1", {}, tr("Settings")))),
+    h("div", { class: "settings" },
+      h("div", { class: "set-card" }, h("h2", {}, tr("Automation")),
+        row(tr("Fetch artwork automatically"), tr("When you add a non-Steam game ({mode}, currently {state}).", { mode: tr(st.watcher.mode), state: st.watcher.active ? tr("active") : tr("inactive") }), watcherSw),
+        row(tr("Fetch missing artwork now"), tr("Check every shortcut that has no artwork yet."), h("button", { class: "btn btn-ghost", onclick: runNow }, tr("Run now"))),
+        row(tr("Desktop notifications"), tr("Show a notification when artwork is added."), sw(s.notifications, (v) => { s.notifications = v; save(); }))),
+      h("div", { class: "set-card" }, h("h2", {}, tr("Artwork to download")),
+        ...Object.entries(artNames).map(([k, [t, d]]) => row(t, d, sw(s.art[k], (v) => { s.art[k] = v; save(); })))),
+      h("div", { class: "set-card" }, h("h2", {}, tr("Matching")),
+        row(tr("Match strictness"), tr("Higher means fewer wrong matches but more games left without art."), h("div", { class: "toolbar" }, thr, thrLabel)),
+        row(tr("Ignore installers"), tr("Skip setup.exe, unins000.exe and similar."), sw(s.skip_installers, (v) => { s.skip_installers = v; save(); })),
+        h("div", { class: "row col" }, h("div", { class: "label" }, h("b", {}, tr("Folders to ignore")),
+          h("small", {}, tr("Folder names that are never used as a game name (common ones like bin or x64 are already ignored)."))), ignore)),
+      sp && h("div", { class: "set-card" }, h("h2", {}, tr("Steam")),
+        row(tr("Steam opens on"), tr("The page Steam shows when it starts. Changing it restarts Steam."), startPageSelect(sp)),
+        sl && row(tr("Steam language"), tr("The language of Steam itself. Changing it restarts Steam."), steamLanguageSelect(sl, s))),
+      pr && !pr.windows && h("div", { class: "set-card" }, h("h2", {}, tr("Proton")),
+        row(tr("Default Proton for new games"), tr("Preselected when you add games from this panel. You can still change it per game."), (() => {
+          const autoName = (pr.tools.find((t) => t.id === pr.auto) || { name: pr.auto }).name;
+          const sel = h("select", {},
+            h("option", { value: "", selected: !pr.setting }, tr("Automatic ({name}, the one most of your games use)", { name: autoName })),
+            ...pr.tools.map((t) => h("option", { value: t.id, selected: t.id === pr.setting }, t.name)));
+          sel.addEventListener("change", () => { s.default_proton = sel.value; save(); });
+          return sel;
+        })()),
+        h("div", { class: "row" }, h("div", { class: "label" }, h("small", {},
+          tr("Games you add through Steam's own \"Add a Non-Steam Game\" use Steam's setting instead: Steam > Settings > Compatibility. To change one game, open it in the Library."))))),
+      h("div", { class: "set-card" }, h("h2", {}, tr("Appearance")),
+        row(tr("Panel language"), tr("The language of this window."), panelLanguageSelect(s)),
+        row(tr("Follow the Steam theme"), tr("Use the colours of the active Millennium theme in this window."),
+          sw(localStorage.getItem("followTheme") !== "0", (v) => { localStorage.setItem("followTheme", v ? "1" : "0"); applyThemeColors(); }))),
+      h("div", { class: "set-card" }, h("h2", {}, tr("About this PC")),
+        row(tr("Steam folder"), null, h("span", { class: "mono" }, st.steam_root || tr("not found"))),
+        row(tr("Steam accounts"), null, h("span", { class: "mono" }, st.accounts.join(", ") || tr("none with non-Steam games"))),
+        row(tr("Millennium"), null, h("span", { class: "mono" }, st.millennium.installed ? tr("installed") : tr("not installed"))),
+        row(tr("App data and log"), null, h("span", { class: "mono" }, st.data_dir)))));
+}
+
+const START_PAGES = { store: "Store", library: "Library", news: "News", friendactivity: "Friend activity", community: "Community" };
+function startPageSelect(sp) {
+  const known = sp.options.includes(sp.page);
+  const sel = h("select", {},
+    !known && h("option", { value: "", selected: true, disabled: true }, sp.page ? tr("Other ({page})", { page: sp.page }) : tr("Unknown")),
+    ...sp.options.map((k) => h("option", { value: k, selected: k === sp.page }, tr(START_PAGES[k] || k))));
+  sel.addEventListener("change", async () => {
+    const label = tr(START_PAGES[sel.value] || sel.value);
+    if (state.status.steam_running && !confirm(tr("Make Steam open on {page}?", { page: label }) + " " + tr("Steam will close and reopen."))) { sel.value = known ? sp.page : ""; return; }
+    try {
+      const r = await busy(tr("Setting Steam to open on {page}...", { page: label }), () => api("/api/steam/start-page", { page: sel.value }));
+      if (r.was_running && !r.restarted) toast(tr("Saved, but Steam did not start again. Start it yourself."), { error: true, ms: 9000 });
+      else toast(tr("Steam now opens on {page}.", { page: label }) + (r.was_running ? " " + tr("Steam is restarting.") : ""));
+      sp.page = sel.value;
+    } catch (e) { toast(tr("Could not change it: {error}", { error: trErr(e.message) }), { error: true, ms: 9000 }); sel.value = known ? sp.page : ""; }
+    refreshStatus();
+  });
+  return sel;
+}
+
+function panelLanguageSelect(s) {
+  const steamName = (state.status && state.status.steam_language) || "english";
+  const fromSteam = STEAM_TO_PANEL[steamName] || "en";
+  const sel = h("select", {},
+    h("option", { value: "", selected: !s.ui_language }, tr("Same as Steam ({language})", { language: LANGS[fromSteam] })),
+    ...Object.entries(LANGS).map(([k, name]) => h("option", { value: k, selected: k === s.ui_language }, name)));
+  sel.addEventListener("change", async () => {
+    try { await api("/api/settings", { ui_language: sel.value }); location.reload(); }
+    catch (e) { toast(trErr(e.message), { error: true }); }
+  });
+  return sel;
+}
+
+function steamLanguageSelect(sl, s) {
+  const sel = h("select", {}, ...sl.options.map((o) => h("option", { value: o.id, selected: o.id === sl.language }, o.name)));
+  if (!sl.options.some((o) => o.id === sl.language)) sel.prepend(h("option", { value: sl.language, selected: true }, sl.language));
+  sel.addEventListener("change", async () => {
+    const name = sel.selectedOptions[0].textContent;
+    if (state.status.steam_running && !confirm(tr("Switch Steam to {language}?", { language: name }) + " " + tr("Steam will close and reopen."))) { sel.value = sl.language; return; }
+    try {
+      const r = await busy(tr("Switching Steam to {language}...", { language: name }), () => api("/api/steam/language", { language: sel.value }));
+      sl.language = sel.value;
+      if (r.was_running && !r.restarted) toast(tr("Saved, but Steam did not start again. Start it yourself."), { error: true, ms: 9000 });
+      else toast(tr("Steam is now in {language}.", { language: name }) + (r.was_running ? " " + tr("Steam is restarting.") : ""));
+      // a panel that follows Steam switches with it
+      if (!s.ui_language && (STEAM_TO_PANEL[sel.value] || "en") !== LANG) setTimeout(() => location.reload(), 1500);
+    } catch (e) { toast(tr("Could not change it: {error}", { error: trErr(e.message) }), { error: true, ms: 9000 }); sel.value = sl.language; }
+    refreshStatus();
+  });
+  return sel;
+}
+
+// ---------------------------------------------------------------- ACTIVITY
+async function renderActivity() {
+  const box = h("div", { class: "log" }, tr("Loading..."));
+  view.replaceChildren(
+    h("div", { class: "page-head" }, h("div", {}, h("h1", {}, tr("Activity")), h("div", { class: "sub" }, tr("What the tool has done recently"))),
+      h("div", { class: "toolbar" }, h("button", { class: "btn btn-ghost", onclick: renderActivity }, tr("Refresh")))),
+    box);
+  const { lines } = await api("/api/log");
+  box.replaceChildren(...(lines.length ? lines.slice().reverse() : [tr("Nothing yet.")]).map((l) =>
+    h("div", { class: /no match/.test(l) ? "miss" : /->/.test(l) ? "ok" : "" }, l.trimEnd())));
+}
+
+// ---------------------------------------------------------------- start
+(async () => {
+  try {
+    const [s] = await Promise.all([api("/api/settings"), refreshStatus()]);
+    const steamLang = STEAM_TO_PANEL[(state.status || {}).steam_language] || "en";
+    setLanguage(s.ui_language || steamLang);
+  } catch { setLanguage("en"); }
+  refreshStatus();
+  applyThemeColors();
+  route();
+})();
+setInterval(refreshStatus, 30000); // also keeps the server alive while this tab is open

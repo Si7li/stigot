@@ -1,0 +1,26 @@
+# Builds stigot.zip and publishes a GitHub release whenever a version tag is pushed:
+#   git tag v1.0.0 && git push origin v1.0.0
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # git archive keeps the installers executable and skips files marked
+      # export-ignore in .gitattributes (this workflow, for example)
+      - name: Build stigot.zip
+        run: git archive --format=zip --prefix=stigot/ -o stigot.zip HEAD
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" stigot.zip --title "Stigot $GITHUB_REF_NAME" --generate-notes
