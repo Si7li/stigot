@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="Stigot logo" width="240">
+  <img src="assets/logo-banner.svg" alt="Stigot" width="520">
 </p>
 
 # Stigot
@@ -176,7 +176,7 @@ stigot_ui.py       local web server for the control panel
 web/               control panel (plain HTML, CSS and JavaScript, no build step)
 linux/  windows/   installers for the zip
 packaging/         AUR package and Windows setup (Stigot-Setup.exe)
-assets/            logo and screenshots shown in this README
+assets/            logos (logos/: the originals) and screenshots shown in this README
 ```
 
 ## Contributing

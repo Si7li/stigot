@@ -44,7 +44,7 @@ a:hover { color: #fff; }
   border-bottom: 1px solid var(--line);
 }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 2px; font-size: 13px; color: #fff; }
-.brand-icon { width: 34px; height: 34px; }
+.brand-wordmark { height: 30px; width: auto; display: block; }
 .tabs { display: flex; gap: 4px; height: 100%; }
 .tabs a {
   display: flex; align-items: center; padding: 0 14px;
@@ -261,7 +261,7 @@ input[type=range] { width: 220px; accent-color: var(--accent); }
 
 @media (max-width: 760px) {
   .topbar { gap: 12px; padding: 0 12px; overflow-x: auto; }
-  .brand span, .topbar-right .pill span { display: none; }
+  .topbar-right .pill span { display: none; }
   input[type=search] { width: 100%; }
 }
 .link-row { display: flex; gap: 8px; margin: 0 0 14px; }
