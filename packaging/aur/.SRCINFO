@@ -11,6 +11,6 @@ pkgbase = stigot
 	optdepends = millennium: Steam themes in Desktop Mode
 	optdepends = libnotify: desktop notifications when artwork is added
 	source = stigot-1.0.0.tar.gz::https://github.com/Si7li/stigot/archive/refs/tags/v1.0.0.tar.gz
-	sha256sums = SKIP
+	sha256sums = c1069347e83beac84977a18b2e6d89481ec7bcbd99302540b4afb26a68505af3
 
 pkgname = stigot

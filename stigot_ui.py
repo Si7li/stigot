@@ -220,7 +220,7 @@ def api_update(refresh=False):
             cache = None
     except Exception:
         cache = None
-    if cache is None and time.time() - _UPDATE_FAILED[0] < 3600:
+    if cache is None and not refresh and time.time() - _UPDATE_FAILED[0] < 3600:
         return out   # GitHub did not answer a moment ago; do not ask on every page load
     if cache is None:
         try:
