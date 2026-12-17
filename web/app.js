@@ -135,6 +135,25 @@ async function restartSteam() {
 }
 $("#restart-steam").onclick = restartSteam;
 
+// ---------------------------------------------------------------- updates
+const UPDATE_HOW = {
+  aur: "Update it with your package manager, for example: yay -Syu",
+  setup: "Download and run the new Stigot-Setup.exe. Your settings are kept.",
+  zip: "Download the new stigot.zip and run the installer again. Your settings are kept.",
+};
+async function checkUpdate(refresh) {
+  let u = null;
+  try { u = await api("/api/update" + (refresh ? "?refresh=1" : "")); } catch { /* offline */ }
+  const pill = $("#update-pill");
+  pill.classList.toggle("hidden", !(u && u.newer));
+  if (u && u.newer) {
+    pill.textContent = tr("Update available: {version}", { version: u.latest });
+    pill.href = safeUrl(u.url) || "#";
+    pill.title = tr(UPDATE_HOW[u.install] || UPDATE_HOW.zip);
+  }
+  return u;
+}
+
 // ---------------------------------------------------------------- router
 const views = { library: renderLibrary, add: renderAddGames, themes: renderThemes, settings: renderSettings, activity: renderActivity };
 const tabOf = { add: "library" };
@@ -902,8 +921,8 @@ async function removeTheme(t) {
 
 // ---------------------------------------------------------------- SETTINGS
 async function renderSettings() {
-  const [s, pr, sp, sl] = await Promise.all([api("/api/settings"), api("/api/proton").catch(() => null),
-    api("/api/steam/start-page").catch(() => null), api("/api/steam/language").catch(() => null), refreshStatus()]);
+  const [s, pr, sp, sl, upd] = await Promise.all([api("/api/settings"), api("/api/proton").catch(() => null),
+    api("/api/steam/start-page").catch(() => null), api("/api/steam/language").catch(() => null), checkUpdate(), refreshStatus()]);
   const st = state.status;
   let timer;
   const save = () => {
@@ -928,6 +947,20 @@ async function renderSettings() {
     } catch (e) { toast(e.message, { error: true }); }
     renderSettings();
   });
+
+  const updText = h("span", { class: "upd-text" });
+  const showUpdate = (u) => {
+    if (u && !u.enabled) updText.replaceChildren(tr("Update checks are off."));
+    else if (!u || !u.latest) updText.replaceChildren(tr("Could not get the latest version from GitHub."));
+    else if (u.newer) updText.replaceChildren(h("a", { href: safeUrl(u.url), target: "_blank", rel: "noopener" },
+      tr("Version {version} is available.", { version: u.latest })), " " + tr(UPDATE_HOW[u.install] || UPDATE_HOW.zip));
+    else updText.replaceChildren(tr("You have the latest version."));
+  };
+  showUpdate(upd);
+  const checkNow = h("button", { class: "btn btn-ghost btn-sm", onclick: async () => {
+    checkNow.disabled = true; updText.replaceChildren(tr("Checking..."));
+    showUpdate(await checkUpdate(true)); checkNow.disabled = false;
+  } }, tr("Check now"));
 
   const thrLabel = h("span", { class: "chip" }, Math.round(s.match_threshold * 100) + "%");
   const thr = h("input", { type: "range", min: "0.3", max: "0.95", step: "0.05", value: String(s.match_threshold) });
@@ -972,6 +1005,11 @@ async function renderSettings() {
         row(tr("Panel language"), tr("The language of this window."), panelLanguageSelect(s)),
         row(tr("Follow the Steam theme"), tr("Use the colours of the active Millennium theme in this window."),
           sw(localStorage.getItem("followTheme") !== "0", (v) => { localStorage.setItem("followTheme", v ? "1" : "0"); applyThemeColors(); }))),
+      h("div", { class: "set-card" }, h("h2", {}, "Stigot"),
+        row(tr("Version"), null, h("span", { class: "mono" }, (upd && upd.current) || "")),
+        row(tr("Check for updates"), tr("Once a day, asks GitHub for the number of the latest version."),
+          sw(s.check_updates !== false, (v) => { s.check_updates = v; save(); setTimeout(async () => showUpdate(await checkUpdate()), 700); })),
+        row(tr("Latest version"), updText, checkNow)),
       h("div", { class: "set-card" }, h("h2", {}, tr("About this PC")),
         row(tr("Steam folder"), null, h("span", { class: "mono" }, st.steam_root || tr("not found"))),
         row(tr("Steam accounts"), null, h("span", { class: "mono" }, st.accounts.join(", ") || tr("none with non-Steam games"))),
@@ -1053,5 +1091,6 @@ async function renderActivity() {
   refreshStatus();
   applyThemeColors();
   route();
+  checkUpdate();
 })();
 setInterval(refreshStatus, 30000); // also keeps the server alive while this tab is open

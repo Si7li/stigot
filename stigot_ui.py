@@ -79,12 +79,25 @@ def set_watcher(enabled):
                   "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }")
             subprocess.run(["powershell", "-NoProfile", "-Command", ps], creationflags=0x08000000)
         return watcher_status()
-    unit_file = os.path.expanduser("~/.config/systemd/user/stigot.path")
-    if enabled and not os.path.exists(unit_file):
-        raise RuntimeError("Automation is not installed yet: run linux/install.sh once.")
+    if enabled:
+        core.sync_units()   # writes the units if they are missing (AUR package, or removed by hand)
     subprocess.run(["systemctl", "--user", "enable" if enabled else "disable", "--now", "stigot.path"],
                    capture_output=True)
     return watcher_status()
+
+
+def first_run_setup():
+    """A system package (AUR) cannot set up a user's systemd units, so the panel does it the first
+    time it runs, as linux/install.sh does. Turning it off later in Settings keeps it off."""
+    if core.WINDOWS or install_kind() != "aur" or not shutil.which("systemctl"):
+        return
+    if os.path.exists(os.path.join(core.UNIT_DIR, "stigot.path")):
+        return
+    try:
+        set_watcher(True)
+        core.log("automatic artwork set up for this user")
+    except Exception as e:
+        core.log(f"could not set up automatic artwork: {e!r}")
 
 
 # ---------------------------------------------------------------- API
@@ -149,7 +162,7 @@ def api_settings_save(body):
     for k in s["art"]:
         if k in art:
             s["art"][k] = bool(art[k])
-    for k in ("notifications", "skip_installers"):
+    for k in ("notifications", "skip_installers", "check_updates"):
         if k in body:
             s[k] = bool(body[k])
     if "match_threshold" in body:
@@ -176,6 +189,58 @@ def api_settings_save(body):
     return s
 
 
+def install_kind():
+    """How this copy was installed: "aur" (pacman package), "setup" (Windows Stigot-Setup.exe) or
+    "zip" (the installer scripts). Packages write install-kind.txt next to the scripts."""
+    try:
+        kind = open(os.path.join(HERE, "install-kind.txt"), encoding="utf-8").read().strip()
+    except OSError:
+        kind = ""
+    return kind if kind in ("aur", "setup") else "zip"
+
+
+def _version(s):
+    return tuple(int(x) for x in re.findall(r"\d+", str(s or ""))[:3])
+
+
+UPDATE_CACHE = os.path.join(core.DATA_DIR, "update.json")
+_UPDATE_FAILED = [0.0]
+
+
+def api_update(refresh=False):
+    """The latest release on GitHub, asked at most once a day (the answer is cached)."""
+    out = {"current": core.VERSION, "latest": None, "newer": False, "install": install_kind(),
+           "url": f"https://github.com/{core.REPO}/releases/latest",
+           "enabled": bool(core.load_settings().get("check_updates", True))}
+    if not out["enabled"]:
+        return out
+    try:
+        cache = json.load(open(UPDATE_CACHE, encoding="utf-8"))
+        if refresh or time.time() - cache.get("checked", 0) > 86400:
+            cache = None
+    except Exception:
+        cache = None
+    if cache is None and time.time() - _UPDATE_FAILED[0] < 3600:
+        return out   # GitHub did not answer a moment ago; do not ask on every page load
+    if cache is None:
+        try:
+            rel = json.loads(core.get(f"https://api.github.com/repos/{core.REPO}/releases/latest", 1) or b"{}")
+        except ValueError:
+            rel = {}
+        cache = {"checked": time.time(), "tag": rel.get("tag_name"), "url": rel.get("html_url")}
+        if cache["tag"]:
+            os.makedirs(core.DATA_DIR, exist_ok=True)
+            json.dump(cache, open(UPDATE_CACHE, "w", encoding="utf-8"))
+        else:
+            _UPDATE_FAILED[0] = time.time()
+    if cache.get("tag"):
+        out["latest"] = cache["tag"].lstrip("v")
+        out["newer"] = _version(cache["tag"]) > _version(core.VERSION)
+        if str(cache.get("url") or "").startswith("https://github.com/"):
+            out["url"] = cache["url"]
+    return out
+
+
 def api_run_now():
     done = core.process_all()
     return {"added": done}
@@ -183,6 +248,7 @@ def api_run_now():
 
 ROUTES_GET = {
     "/api/status": lambda q: api_status(),
+    "/api/update": lambda q: api_update(q.get("refresh", ["0"])[0] == "1"),
     "/api/shortcuts": lambda q: core.all_shortcuts(),
     "/api/search": lambda q: core.store_search(q.get("q", [""])[0])[:10],
     "/api/settings": lambda q: core.load_settings(),
@@ -316,6 +382,7 @@ def already_running(port):
 
 def main():
     open_browser = "--no-browser" not in sys.argv
+    first_run_setup()
     try:
         srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     except OSError:

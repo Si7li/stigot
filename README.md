@@ -48,14 +48,34 @@ Steam-style control panel that runs in your browser. Works on **Linux** and **Wi
 
 ## Install
 
-**[Download stigot.zip](../../releases/latest/download/stigot.zip)** (latest release) and
-extract it anywhere. To update later, download the new zip and run the installer again:
-your settings are kept.
+The panel tells you when a new version is out (Settings > Stigot, where you can also turn
+that off). Updating keeps your settings.
 
-### Linux
+### Windows
 
-Needs Python 3 and systemd (almost every distribution has both). Open a terminal in the
-extracted `stigot` folder and run:
+**[Download Stigot-Setup.exe](../../releases/latest/download/Stigot-Setup.exe)** and run it.
+It brings its own Python, so there is nothing else to install, and it needs no administrator
+rights. Then open **Stigot** from the Start menu. Uninstall it from *Settings > Apps*.
+
+Windows may say *"Windows protected your PC"*, because the installer is not code-signed
+(signing certificates cost money). Click **More info > Run anyway**.
+
+To update, run the new `Stigot-Setup.exe`.
+
+### Arch Linux
+
+```sh
+yay -S stigot
+```
+
+Then open **Stigot** from your app menu, or run `stigot-ui`. The first time it opens, it
+turns on automatic artwork for your user. Updates come with `yay -Syu`.
+
+### Other Linux distributions
+
+Needs Python 3 and systemd (almost every distribution has both).
+**[Download stigot.zip](../../releases/latest/download/stigot.zip)**, extract it, open a
+terminal in the extracted `stigot` folder and run:
 
 ```sh
 bash linux/install.sh
@@ -63,15 +83,11 @@ bash linux/install.sh
 
 Then open **Stigot** from your app menu, or run `stigot-ui`. You only install once: new
 Steam accounts, and Steam itself if you install it later, are picked up automatically.
-Uninstall with `bash linux/uninstall.sh`.
+To update, download the new zip and run the installer again. Uninstall with
+`bash linux/uninstall.sh`.
 
-### Windows
-
-1. Install Python from [python.org](https://www.python.org/downloads/) and tick
-   *Add python.exe to PATH*.
-2. Double-click `windows\install.bat` in the extracted `stigot` folder.
-
-Then open **Stigot** from the Start menu. Uninstall with `windows\uninstall.bat`.
+The zip also works on Windows if you already have Python: double-click
+`windows\install.bat` (uninstall with `windows\uninstall.bat`).
 
 ### Themes need Millennium
 
@@ -155,7 +171,8 @@ stigot_games.py    add, remove and manage games (shortcuts.vdf, Proton, start pa
 stigot_deck.py     Steam Deck: Game Mode check, SD card folders, CSS Loader themes
 stigot_ui.py       local web server for the control panel
 web/               control panel (plain HTML, CSS and JavaScript, no build step)
-linux/  windows/   installers
+linux/  windows/   installers for the zip
+packaging/         AUR package and Windows setup (Stigot-Setup.exe)
 assets/            logo and screenshots shown in this README
 ```
 

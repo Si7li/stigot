@@ -32,15 +32,33 @@ All control panel texts live in `web/i18n.js`, one row per text:
 
 ## Releases (maintainers)
 
-Push a version tag and GitHub builds `stigot.zip` and publishes the release:
+1. Set the new number in `stigot.py` (`VERSION = "1.1.0"`), commit and push.
+2. Tag that commit and push the tag:
 
-```sh
-git tag v1.0.0
-git push origin v1.0.0
-```
+   ```sh
+   git tag v1.1.0
+   git push origin v1.1.0
+   ```
 
-The zip is made with `git archive`, so only committed files go in it. Files marked
-`export-ignore` in `.gitattributes` are left out.
+   GitHub then checks that the tag matches `VERSION`, publishes the release with
+   `stigot.zip`, and adds `Stigot-Setup.exe` built on Windows. Only committed files go in
+   (`git archive`). Files marked `export-ignore` in `.gitattributes` are left out.
+
+   To try `Stigot-Setup.exe` before a release: Actions tab > **Windows setup** > **Run
+   workflow**. The exe is then under *Artifacts* at the bottom of the run's page.
+
+3. Update the AUR package, from a clone of `ssh://aur@aur.archlinux.org/stigot.git` with
+   the files of `packaging/aur/` copied in:
+
+   ```sh
+   # set pkgver=1.1.0 and pkgrel=1 in PKGBUILD, then:
+   updpkgsums                          # checksum of the new release
+   makepkg --printsrcinfo > .SRCINFO
+   makepkg -si                         # test it
+   git commit -am "Update to 1.1.0" && git push
+   ```
+
+   Copy the updated `PKGBUILD` and `.SRCINFO` back to `packaging/aur/` too.
 
 ## License
 

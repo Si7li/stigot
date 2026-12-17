@@ -356,3 +356,8 @@ select:focus { border-color: var(--accent); }
 .rn-old { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; }
 .rn-arrow { color: var(--muted); text-align: center; }
 [dir="rtl"] .rn-arrow { transform: scaleX(-1); }
+
+/* update notice */
+.pill.update { color: #fff; background: #5c7e10; text-decoration: none; }
+.pill.update:hover { background: #6f9a14; }
+.upd-text a { color: var(--accent); }

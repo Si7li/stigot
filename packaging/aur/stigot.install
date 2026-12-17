@@ -1,0 +1,12 @@
+post_install() {
+  echo "Open Stigot from your app menu, or run: stigot-ui"
+  echo "The first time it opens, it turns on automatic artwork for your user (a systemd user"
+  echo "path unit: nothing runs in the background). You can turn it off in Settings."
+}
+
+post_remove() {
+  echo "Each user who used Stigot can remove its automation with:"
+  echo "  systemctl --user disable --now stigot.path"
+  echo "  rm ~/.config/systemd/user/stigot.path ~/.config/systemd/user/stigot.service"
+  echo "Settings and the log stay in ~/.cache/stigot until you delete that folder."
+}

@@ -1,0 +1,64 @@
+# Builds Stigot-Setup.exe: Stigot with its own Python, made with Inno Setup.
+#   - by hand: Actions tab > "Windows setup" > Run workflow. The exe is then a download at the
+#     bottom of the run's page (Artifacts), and no release is made.
+#   - by release.yml for each version tag, which adds the exe to the release.
+# Both downloads are pinned to their published SHA-256, so a changed file stops the build.
+name: Windows setup
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release:
+        description: "Tag of the release to add Stigot-Setup.exe to"
+        type: string
+        default: ""
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      PY_VERSION: "3.14.11"
+      PY_SHA256: "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
+      INNO_URL: "https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe"
+      INNO_SHA256: "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Get the Windows embeddable Python
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://www.python.org/ftp/python/$env:PY_VERSION/python-$env:PY_VERSION-embed-amd64.zip" -OutFile python.zip
+          if ((Get-FileHash python.zip -Algorithm SHA256).Hash -ne $env:PY_SHA256) { throw "python.zip checksum does not match" }
+          Expand-Archive python.zip build\python
+          # the bundled Python only looks where its ._pth file says: add Stigot's folder
+          Get-ChildItem build\python\*._pth | ForEach-Object { Add-Content $_.FullName "..\app" }
+
+      - name: Get Inno Setup
+        shell: pwsh
+        run: |
+          Invoke-WebRequest $env:INNO_URL -OutFile innosetup.exe
+          if ((Get-FileHash innosetup.exe -Algorithm SHA256).Hash -ne $env:INNO_SHA256) { throw "innosetup.exe checksum does not match" }
+          Start-Process innosetup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/DIR=C:\inno' -Wait
+
+      - name: Build Stigot-Setup.exe
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path stigot.py -Pattern '^VERSION = "([^"]*)"').Matches[0].Groups[1].Value
+          & C:\inno\ISCC.exe "/DAppVersion=$v" packaging\windows\stigot.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Stigot-Setup
+          path: dist/Stigot-Setup.exe
+
+      - name: Add it to the release
+        if: inputs.release != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release }}
+        run: gh release upload $env:TAG dist\Stigot-Setup.exe

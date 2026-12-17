@@ -1,0 +1,42 @@
+# Maintainer: Si7li <177553900+Si7li@users.noreply.github.com>
+pkgname=stigot
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Artwork, names and Proton for non-Steam games, plus a Steam theme manager, in a local web panel"
+arch=('any')
+url="https://github.com/Si7li/stigot"
+license=('GPL-3.0-or-later')
+depends=('python' 'systemd')
+optdepends=('millennium: Steam themes in Desktop Mode'
+            'libnotify: desktop notifications when artwork is added')
+install=stigot.install
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  cd "$pkgname-$pkgver"
+  local app=/usr/share/stigot
+
+  install -Dm644 stigot.py stigot_themes.py stigot_games.py stigot_deck.py stigot_ui.py -t "$pkgdir$app/"
+  install -Dm644 web/* -t "$pkgdir$app/web/"
+  # tells the panel how updates are installed, and to set up automatic artwork on first run
+  echo aur > "$pkgdir$app/install-kind.txt"
+
+  install -dm755 "$pkgdir/usr/bin"
+  printf '#!/bin/sh\nexec python3 -I %s/stigot.py "$@"\n' "$app" > "$pkgdir/usr/bin/stigot"
+  printf '#!/bin/sh\nexec python3 -I %s/stigot_ui.py "$@"\n' "$app" > "$pkgdir/usr/bin/stigot-ui"
+  chmod 755 "$pkgdir/usr/bin/stigot" "$pkgdir/usr/bin/stigot-ui"
+
+  install -Dm644 web/icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/stigot.svg"
+  install -Dm644 /dev/stdin "$pkgdir/usr/share/applications/stigot.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Stigot
+Comment=Artwork for non-Steam games and Steam themes
+Exec=stigot-ui
+Icon=stigot
+Terminal=false
+Categories=Game;
+DESKTOP
+  install -Dm644 README.md -t "$pkgdir/usr/share/doc/$pkgname/"
+}

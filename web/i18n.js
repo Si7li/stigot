@@ -117,6 +117,22 @@ const I18N = (() => {
     ["Nothing to rename.", "Rien à renommer.", "لا شيء لإعادة تسميته.", "Nada que renombrar.", "Nichts umzubenennen."],
     ["Could not rename: {error}", "Impossible de renommer : {error}", "تعذّرت إعادة التسمية: {error}", "No se pudo renombrar: {error}", "Umbenennen fehlgeschlagen: {error}"],
 
+    // ---- updates
+    ["Update available: {version}", "Mise à jour disponible : {version}", "تحديث متاح: {version}", "Actualización disponible: {version}", "Update verfügbar: {version}"],
+    ["Update it with your package manager, for example: yay -Syu", "Mettez-le à jour avec votre gestionnaire de paquets, par exemple : yay -Syu", "حدّثه عبر مدير الحزم، مثلًا: yay -Syu", "Actualízalo con tu gestor de paquetes, por ejemplo: yay -Syu", "Aktualisieren Sie es mit Ihrem Paketmanager, z. B.: yay -Syu"],
+    ["Download and run the new Stigot-Setup.exe. Your settings are kept.", "Téléchargez et lancez le nouveau Stigot-Setup.exe. Vos réglages sont conservés.", "نزّل ملف Stigot-Setup.exe الجديد وشغّله. ستبقى إعداداتك كما هي.", "Descarga y ejecuta el nuevo Stigot-Setup.exe. Tus ajustes se conservan.", "Laden Sie die neue Stigot-Setup.exe herunter und führen Sie sie aus. Ihre Einstellungen bleiben erhalten."],
+    ["Download the new stigot.zip and run the installer again. Your settings are kept.", "Téléchargez le nouveau stigot.zip et relancez l'installateur. Vos réglages sont conservés.", "نزّل ملف stigot.zip الجديد وشغّل المثبّت مرة أخرى. ستبقى إعداداتك كما هي.", "Descarga el nuevo stigot.zip y vuelve a ejecutar el instalador. Tus ajustes se conservan.", "Laden Sie die neue stigot.zip herunter und führen Sie das Installationsprogramm erneut aus. Ihre Einstellungen bleiben erhalten."],
+    ["Update checks are off.", "La recherche de mises à jour est désactivée.", "التحقق من التحديثات متوقف.", "La búsqueda de actualizaciones está desactivada.", "Die Update-Prüfung ist ausgeschaltet."],
+    ["Could not get the latest version from GitHub.", "Impossible d'obtenir la dernière version depuis GitHub.", "تعذّر الحصول على أحدث إصدار من GitHub.", "No se pudo obtener la última versión desde GitHub.", "Die neueste Version konnte nicht von GitHub abgerufen werden."],
+    ["Version {version} is available.", "La version {version} est disponible.", "الإصدار {version} متاح.", "La versión {version} está disponible.", "Version {version} ist verfügbar."],
+    ["You have the latest version.", "Vous avez la dernière version.", "لديك أحدث إصدار.", "Tienes la última versión.", "Sie haben die neueste Version."],
+    ["Checking...", "Vérification...", "جارٍ التحقق...", "Comprobando...", "Wird geprüft..."],
+    ["Check now", "Vérifier maintenant", "تحقّق الآن", "Comprobar ahora", "Jetzt prüfen"],
+    ["Version", "Version", "الإصدار", "Versión", "Version"],
+    ["Check for updates", "Rechercher des mises à jour", "التحقق من التحديثات", "Buscar actualizaciones", "Nach Updates suchen"],
+    ["Once a day, asks GitHub for the number of the latest version.", "Une fois par jour, demande à GitHub le numéro de la dernière version.", "مرة في اليوم، يسأل GitHub عن رقم أحدث إصدار.", "Una vez al día, pregunta a GitHub cuál es la última versión.", "Fragt einmal am Tag bei GitHub die Nummer der neuesten Version ab."],
+    ["Latest version", "Dernière version", "أحدث إصدار", "Última versión", "Neueste Version"],
+
     // ---- add games
     ["Looking through your game folders...", "Parcours de vos dossiers de jeux...", "جارٍ فحص مجلدات ألعابك...", "Revisando tus carpetas de juegos...", "Ihre Spieleordner werden durchsucht..."],
     ["Could not scan your game folders: {error}", "Impossible d'analyser vos dossiers de jeux : {error}", "تعذّر فحص مجلدات ألعابك: {error}", "No se pudieron revisar tus carpetas de juegos: {error}", "Ihre Spieleordner konnten nicht durchsucht werden: {error}"],
@@ -360,7 +376,6 @@ const I18N = (() => {
     ["This theme is active. Switch to another theme first.", "Ce thème est actif. Passez d'abord à un autre thème.", "هذه السمة نشطة. انتقل إلى سمة أخرى أولًا.", "Este tema está activo. Cambia antes a otro tema.", "Dieses Theme ist aktiv. Wechseln Sie zuerst zu einem anderen Theme."],
     ["No confident match found. Use 'Pick a different game'.", "Aucune correspondance fiable. Utilisez « Choisir un autre jeu ».", "لم يُعثر على تطابق موثوق. استخدم \"اختر لعبة أخرى\".", "No se encontró una coincidencia fiable. Usa «Elegir otro juego».", "Kein sicherer Treffer gefunden. Nutzen Sie „Anderes Spiel wählen“."],
     ["No Steam account found. Start Steam and log in once first.", "Aucun compte Steam trouvé. Lancez Steam et connectez-vous une fois d'abord.", "لم يُعثر على حساب Steam. شغّل Steam وسجّل الدخول مرة واحدة أولًا.", "No se encontró ninguna cuenta de Steam. Abre Steam e inicia sesión una vez primero.", "Kein Steam-Konto gefunden. Starten Sie Steam und melden Sie sich zuerst einmal an."],
-    ["Automation is not installed yet: run linux/install.sh once.", "L'automatisation n'est pas encore installée : lancez linux/install.sh une fois.", "الأتمتة غير مثبّتة بعد: شغّل linux/install.sh مرة واحدة.", "La automatización aún no está instalada: ejecuta linux/install.sh una vez.", "Die Automatisierung ist noch nicht installiert: Führen Sie linux/install.sh einmal aus."],
     ["This theme needs a newer CSS Loader. Update CSS Loader in Game Mode first.", "Ce thème nécessite un CSS Loader plus récent. Mettez d'abord CSS Loader à jour en mode Jeu.", "تتطلب هذه السمة إصدارًا أحدث من CSS Loader. حدّث CSS Loader في وضع اللعب أولًا.", "Este tema necesita un CSS Loader más reciente. Actualiza antes CSS Loader en el modo de juego.", "Dieses Theme benötigt einen neueren CSS Loader. Aktualisieren Sie CSS Loader zuerst im Spielmodus."],
     ["no games selected", "aucun jeu sélectionné", "لم تُحدَّد أي ألعاب", "no hay juegos seleccionados", "keine Spiele ausgewählt"],
     ["download failed", "échec du téléchargement", "فشل التنزيل", "error en la descarga", "Download fehlgeschlagen"],

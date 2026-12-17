@@ -17,6 +17,9 @@ Settings live in settings.json next to the log (see DEFAULT_SETTINGS); the web U
 import difflib, json, os, re, struct, subprocess, sys, time
 import urllib.error, urllib.parse, urllib.request
 
+VERSION = "1.0.0"          # must match the release tag (v1.0.0); the release workflow checks
+REPO = "Si7li/stigot"      # GitHub repository, for the update notice
+
 WINDOWS = os.name == "nt"
 DRY = "--dry-run" in sys.argv
 ALL = "--all" in sys.argv
@@ -39,6 +42,7 @@ DEFAULT_SETTINGS = {
     "game_folders": [],           # where "Add games" looks (empty: ~/Games, or C:\\Games and D:\\Games)
     "default_proton": "",         # Proton for new games (empty: the one most of your games use)
     "ui_language": "",            # control panel language: en, fr, ar, es, de (empty: same as Steam)
+    "check_updates": True,        # once a day, ask GitHub for the latest release
 }
 
 UA = {"User-Agent": "Mozilla/5.0"}
