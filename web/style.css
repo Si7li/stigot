@@ -215,6 +215,8 @@ input[type=range] { width: 220px; accent-color: var(--accent); }
 .notice.warn { border-inline-start-color: var(--warn); }
 .notice h3 { margin: 0 0 6px; color: #fff; font-size: 15px; font-weight: 500; }
 .notice p { margin: 4px 0; color: var(--text); }
+.notice.slim { align-items: center; padding: 10px 18px; }
+.notice .grow { flex: 1; margin: 0; }
 .notice code { background: var(--bg-deep); padding: 1px 6px; border-radius: 3px; font-size: 12px; }
 
 /* ---------------------------------------------------------------- settings */
@@ -343,3 +345,14 @@ select:focus { border-color: var(--accent); }
 [dir="rtl"] .mono { text-align: end; }
 /* names of games and themes keep their own direction inside an Arabic page */
 .card-title, .placeholder, .theme h3, .theme .by, .theme .desc, .g-name, .chips .chip, .hero .logo, .result span { unicode-bidi: plaintext; }
+
+/* renaming */
+.name-input { width: 220px; }
+.rn-list { display: grid; gap: 6px; margin: 14px 0; max-height: 55vh; overflow-y: auto; }
+.rn-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) 16px minmax(0, 1.4fr) auto; gap: 10px; align-items: center;
+  padding: 6px 10px; background: var(--panel); border-radius: 4px; }
+.rn-row input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
+.rn-row input[type=text] { width: 100%; }
+.rn-old { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; }
+.rn-arrow { color: var(--muted); text-align: center; }
+[dir="rtl"] .rn-arrow { transform: scaleX(-1); }

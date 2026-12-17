@@ -666,6 +666,70 @@ def set_proton(items):
     return {"was_running": was_running, "restarted": started}
 
 
+# ---------------------------------------------------------------- renaming
+
+def suggest_names(items):
+    """Store names for shortcuts [{account, sid}]: [{account, sid, name, suggestion}], where
+    suggestion is None when the Steam store has no good match. Steam is not touched."""
+    by_key = {(str(s["account"]), s["sid"]): s for s in core.all_shortcuts()}
+    todo = [by_key[k] for k in dict.fromkeys((str(it.get("account")), int(it.get("sid"))) for it in items) if k in by_key]
+    settings = core.load_settings()
+
+    def one(s):
+        _, appid, name = core.lookup(core.candidates({"appname": s["name"], "exe": s["exe"]}, settings),
+                                     settings["match_threshold"])
+        return {"account": s["account"], "sid": s["sid"], "name": s["name"],
+                "suggestion": _tidy_store_name(name) if appid and name else None}
+
+    with concurrent.futures.ThreadPoolExecutor(6) as ex:
+        return list(ex.map(one, todo))
+
+
+def rename_games(items):
+    """Rename shortcuts [{account, sid, name}] in Steam. Only the name changes: Steam keeps the id
+    stored in shortcuts.vdf, so artwork and Proton stay attached."""
+    wanted = {}
+    for it in items:
+        name = _clean_text(it.get("name"), 200)
+        if not name or any(ord(c) < 32 for c in name):
+            raise ValueError("a game name cannot be empty")
+        wanted.setdefault(str(it.get("account")), {})[int(it.get("sid"))] = name
+    if not wanted:
+        raise ValueError("no games selected")
+    vdfs = {acc: _account_vdf(acc) for acc in wanted}
+    for acc, vdf in vdfs.items():   # check before closing Steam for nothing
+        current = {_get(e, "appid"): _get(e, "AppName", "") for _, _, e in _shortcut_entries(vdf)}
+        missing = set(wanted[acc]) - set(current)
+        if missing:
+            raise ValueError("not in Steam: " + ", ".join(map(str, sorted(missing))))
+        wanted[acc] = {sid: n for sid, n in wanted[acc].items() if current[sid] != n}
+    if not any(wanted.values()):
+        return {"renamed": [], "was_running": stigot_themes.steam_running(), "restarted": None}
+
+    def work():
+        renamed = []
+        for acc, vdf in vdfs.items():
+            if not wanted[acc]:
+                continue
+            tree = _load_vdf(vdf)
+            for _, _, e in _shortcut_list(tree):
+                sid = _get(e, "appid")
+                if sid not in wanted[acc]:
+                    continue
+                for i, (t, k, v) in enumerate(e):
+                    if t == 1 and k.lower() == "appname":
+                        e[i] = (t, k, wanted[acc][sid])
+                        renamed.append({"account": acc, "sid": sid, "old": v, "name": wanted[acc][sid]})
+                        break
+            _save_vdf(vdf, tree)
+        return renamed
+
+    renamed, was_running, started = _steam_closed(work)
+    for r in renamed:
+        core.log(f"renamed in Steam: {r['old']!r} -> {r['name']!r} ({r['sid']})")
+    return {"renamed": renamed, "was_running": was_running, "restarted": started}
+
+
 # ---------------------------------------------------------------- Steam start page
 
 # Steam > Settings > Interface > start page. Steam keeps it per account in

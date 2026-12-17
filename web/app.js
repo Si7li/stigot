@@ -169,6 +169,7 @@ async function renderLibrary() {
   const missing = state.shortcuts.filter((s) => !s.art.cover && !s.installer).length;
   const seg = h("div", { class: "seg" });
   const gone = state.shortcuts.filter((s) => s.missing);
+  const unnamed = state.shortcuts.filter(fileNamed);
   for (const [key, label] of [["all", tr("All")], ["missing", tr("Missing art")], ["skipped", tr("Not matched")], ["gone", tr("Missing files ({n})", { n: gone.length })]]) {
     seg.append(h("button", { class: state.filter === key ? "active" : "", onclick: () => { state.filter = key; renderLibrary(); } }, label));
   }
@@ -215,6 +216,7 @@ async function renderLibrary() {
       h("button", { class: "btn btn-ghost btn-sm", onclick: () => { visible.forEach((x) => sel.add(key(x))); refreshSel(); } }, tr("Select all shown")),
       n ? h("button", { class: "btn btn-ghost btn-sm", onclick: () => { sel.clear(); refreshSel(); } }, tr("Clear")) : "",
       tool,
+      n ? h("button", { class: "btn btn-ghost btn-sm", onclick: () => renameDialog(picked()) }, tr("Rename...")) : "",
       n ? h("button", { class: "btn btn-danger", onclick: () => removeGames(picked()) }, tr("Remove {n} from Steam", { n })) : "");
   }
   state.libKeys = (e) => {
@@ -235,6 +237,9 @@ async function renderLibrary() {
         selBtn,
         h("button", { class: "btn btn-ghost", onclick: runNow, disabled: missing === 0 }, tr("Fetch missing art")),
         h("button", { class: "btn btn-green", onclick: () => { location.hash = "#add"; } }, "+ " + tr("Add games")))),
+    unnamed.length ? h("div", { class: "notice slim" },
+      h("p", { class: "grow" }, trn(unnamed.length, "{n} game still has a file name, like {example}.", "{n} games still have file names, like {example}.", { example: unnamed[0].name })),
+      h("button", { class: "btn btn-sm", onclick: () => renameDialog(unnamed) }, tr("Fix names"))) : "",
     grid, selBar);
   function fill() {
     const q = state.query.toLowerCase();
@@ -304,11 +309,82 @@ function gamePage(s) {
       h("div", { class: "toolbar" }, q, h("button", { class: "btn btn-ghost", onclick: doSearch }, tr("Search"))),
       results,
       h("div", { class: "section-title" }, tr("In Steam")),
+      renameRow(s),
       protonRow(s),
       h("div", { class: "manage-row" },
         h("div", {}, h("b", {}, tr("Remove from Steam")),
           h("small", {}, tr("Takes it off your Steam library with its artwork. The game's own files stay where they are."))),
         h("button", { class: "btn btn-danger btn-sm", onclick: () => removeGames([s]) }, tr("Remove"))))));
+}
+
+// a shortcut still named after its file, as Steam names games added by hand ("Game.exe")
+const FILE_EXT = /\.(exe|bat|cmd|lnk|sh|x86_64|x86|appimage|bin|jar)$/i;
+const fileNamed = (s) => FILE_EXT.test(s.name.trim());
+
+function renameRow(s) {
+  const input = h("input", { type: "text", class: "name-input", value: s.name, maxlength: "200", "aria-label": tr("Name in Steam") });
+  const save = h("button", { class: "btn btn-sm", disabled: true,
+    onclick: () => renameGames([{ account: s.account, sid: s.sid, name: s.name, newName: input.value.trim() }]) }, tr("Rename"));
+  const update = () => { save.disabled = !input.value.trim() || input.value.trim() === s.name; };
+  input.addEventListener("input", update);
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !save.disabled) save.click(); });
+  const storeBtn = h("button", { class: "btn btn-ghost btn-sm", onclick: async () => {
+    storeBtn.disabled = true;
+    try {
+      const [r] = await api("/api/games/suggest-names", { games: [{ account: s.account, sid: s.sid }] });
+      if (r && r.suggestion) { input.value = r.suggestion; update(); input.focus(); }
+      else toast(tr("The Steam store has no match for this game."), { error: true });
+    } catch (e) { toast(trErr(e.message), { error: true }); }
+    storeBtn.disabled = false;
+  } }, tr("Use store name"));
+  return h("div", { class: "manage-row" },
+    h("div", {}, h("b", {}, tr("Name in Steam")),
+      h("small", {}, tr("The name shown in your Steam library. Renaming restarts Steam."))),
+    h("div", { class: "row-actions" }, input, storeBtn, save));
+}
+
+// several games at once: store names, editable, one Steam restart
+async function renameDialog(list) {
+  let found;
+  try { found = await busy(tr("Looking up store names..."), () => api("/api/games/suggest-names", { games: list.map((x) => ({ account: x.account, sid: x.sid })) })); }
+  catch (e) { toast(trErr(e.message), { error: true }); return; }
+  const go = h("button", { class: "btn btn-green" });
+  const chosen = () => rows.filter((r) => r.box.checked && r.input.value.trim() && r.input.value.trim() !== r.g.name);
+  const count = () => { const n = chosen().length; go.textContent = trn(n, "Rename {n} game", "Rename {n} games"); go.disabled = !n; };
+  const rows = found.map((g) => {
+    const input = h("input", { type: "text", value: g.suggestion || g.name.trim().replace(FILE_EXT, ""), maxlength: "200" });
+    const box = h("input", { type: "checkbox", checked: !!g.suggestion && g.suggestion !== g.name });
+    input.addEventListener("input", () => { box.checked = !!input.value.trim() && input.value.trim() !== g.name; count(); });
+    box.addEventListener("change", count);
+    return { g, input, box, el: h("div", { class: "rn-row" }, box,
+      h("span", { class: "rn-old", title: g.name }, g.name), h("span", { class: "rn-arrow" }, "→"), input,
+      g.suggestion ? h("span") : h("span", { class: "chip warn" }, tr("No store match"))) };
+  });
+  go.onclick = () => renameGames(chosen().map((r) => ({ account: r.g.account, sid: r.g.sid, name: r.g.name, newName: r.input.value.trim() })));
+  count();
+  const running = state.status && state.status.steam_running;
+  openModal(h("div", { class: "game-body" },
+    h("h2", {}, tr("Rename games")),
+    h("p", { class: "sub" }, tr("Names from the Steam store. Edit any of them, and untick the ones to keep as they are.") + (running ? " " + tr("Steam will close and reopen.") : "")),
+    h("div", { class: "rn-list" }, ...rows.map((r) => r.el)),
+    h("div", { class: "game-bar" }, go, h("button", { class: "btn btn-ghost", onclick: closeModal }, tr("Cancel")))));
+}
+
+async function renameGames(list) {
+  if (!list.length) return;
+  const running = state.status && state.status.steam_running;
+  if (list.length === 1 && running && !confirm(tr("Rename \"{name}\" to \"{new}\"?", { name: list[0].name, new: list[0].newName }) + " " + tr("Steam will close and reopen."))) return;
+  try {
+    const r = await busy(trn(list.length, "Renaming {n} game...", "Renaming {n} games..."),
+      () => api("/api/games/rename", { games: list.map((x) => ({ account: x.account, sid: x.sid, name: x.newName })) }));
+    if (r.was_running && !r.restarted) toast(tr("Renamed, but Steam did not start again. Start it yourself."), { error: true, ms: 9000 });
+    else if (!r.renamed.length) toast(tr("Nothing to rename."));
+    else toast((r.renamed.length === 1 ? tr("Renamed to {name}.", { name: r.renamed[0].name }) : tr("Renamed {n} games.", { n: r.renamed.length })) + (r.was_running ? " " + tr("Steam is restarting.") : ""));
+    state.sel.clear(); state.selectMode = false;
+    closeModal();
+  } catch (e) { toast(tr("Could not rename: {error}", { error: trErr(e.message) }), { error: true, ms: 9000 }); }
+  refreshStatus();
+  renderLibrary();
 }
 
 function protonRow(s) {

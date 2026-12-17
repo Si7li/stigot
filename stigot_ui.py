@@ -212,6 +212,8 @@ ROUTES_POST = {
     "/api/games/add": lambda b: games.add_games(list(b.get("games") or [])[:200]),
     "/api/games/remove": lambda b: games.remove_games(list(b.get("games") or [])[:500]),
     "/api/games/proton": lambda b: games.set_proton(list(b.get("games") or [])[:500]),
+    "/api/games/rename": lambda b: games.rename_games(list(b.get("games") or [])[:500]),
+    "/api/games/suggest-names": lambda b: games.suggest_names(list(b.get("games") or [])[:500]),
     "/api/steam/start-page": lambda b: games.set_start_page(b.get("page")),
     "/api/steam/language": lambda b: games.set_steam_language(b.get("language")),
     "/api/deck/install": lambda b: {"installed": deck.install(b.get("id"))},

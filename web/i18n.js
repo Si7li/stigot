@@ -92,6 +92,31 @@ const I18N = (() => {
     ["Artwork from {game} applied ({kinds}).", "Images de {game} appliquées ({kinds}).", "طُبّقت صور {game} ({kinds}).", "Imágenes de {game} aplicadas ({kinds}).", "Bilder von {game} übernommen ({kinds})."],
     ["Remove all artwork for \"{name}\"?", "Supprimer toutes les images de « {name} » ?", "إزالة كل صور \"{name}\"؟", "¿Quitar todas las imágenes de «{name}»?", "Alle Bilder von „{name}“ entfernen?"],
 
+    // ---- renaming
+    ["{n} game still has a file name, like {example}.", "{n} jeu porte encore un nom de fichier, comme {example}.", "لا تزال {n} لعبة تحمل اسم ملف، مثل {example}.", "{n} juego aún tiene un nombre de archivo, como {example}.", "{n} Spiel hat noch einen Dateinamen, z. B. {example}."],
+    ["{n} games still have file names, like {example}.", "{n} jeux portent encore un nom de fichier, comme {example}.", "لا تزال {n} ألعاب تحمل أسماء ملفات، مثل {example}.", "{n} juegos aún tienen nombres de archivo, como {example}.", "{n} Spiele haben noch Dateinamen, z. B. {example}."],
+    ["Fix names", "Corriger les noms", "إصلاح الأسماء", "Corregir nombres", "Namen korrigieren"],
+    ["Rename...", "Renommer...", "إعادة التسمية...", "Renombrar...", "Umbenennen..."],
+    ["Name in Steam", "Nom dans Steam", "الاسم في Steam", "Nombre en Steam", "Name in Steam"],
+    ["The name shown in your Steam library. Renaming restarts Steam.", "Le nom affiché dans votre bibliothèque Steam. Renommer redémarre Steam.", "الاسم الظاهر في مكتبة Steam. إعادة التسمية تعيد تشغيل Steam.", "El nombre que aparece en tu biblioteca de Steam. Renombrar reinicia Steam.", "Der Name in Ihrer Steam-Bibliothek. Umbenennen startet Steam neu."],
+    ["Use store name", "Utiliser le nom de la boutique", "استخدام اسم المتجر", "Usar el nombre de la tienda", "Store-Namen verwenden"],
+    ["Rename", "Renommer", "إعادة تسمية", "Renombrar", "Umbenennen"],
+    ["The Steam store has no match for this game.", "La boutique Steam n'a aucun résultat pour ce jeu.", "لا يوجد تطابق لهذه اللعبة في متجر Steam.", "La tienda de Steam no tiene coincidencias para este juego.", "Im Steam-Store wurde kein passendes Spiel gefunden."],
+    ["Looking up store names...", "Recherche des noms dans la boutique...", "جارٍ البحث عن الأسماء في المتجر...", "Buscando los nombres en la tienda...", "Namen werden im Store gesucht..."],
+    ["No store match", "Aucun résultat", "لا تطابق في المتجر", "Sin coincidencia", "Kein Treffer im Store"],
+    ["Rename {n} game", "Renommer {n} jeu", "إعادة تسمية {n} لعبة", "Renombrar {n} juego", "{n} Spiel umbenennen"],
+    ["Rename {n} games", "Renommer {n} jeux", "إعادة تسمية {n} ألعاب", "Renombrar {n} juegos", "{n} Spiele umbenennen"],
+    ["Rename games", "Renommer des jeux", "إعادة تسمية الألعاب", "Renombrar juegos", "Spiele umbenennen"],
+    ["Names from the Steam store. Edit any of them, and untick the ones to keep as they are.", "Noms issus de la boutique Steam. Modifiez-les si besoin et décochez ceux à garder tels quels.", "أسماء من متجر Steam. عدّل ما تشاء منها، وألغِ تحديد ما تريد إبقاءه كما هو.", "Nombres de la tienda de Steam. Edita los que quieras y desmarca los que quieras dejar como están.", "Namen aus dem Steam-Store. Bearbeiten Sie sie nach Bedarf und entfernen Sie den Haken bei denen, die bleiben sollen."],
+    ["Rename \"{name}\" to \"{new}\"?", "Renommer « {name} » en « {new} » ?", "إعادة تسمية \"{name}\" إلى \"{new}\"؟", "¿Renombrar «{name}» como «{new}»?", "„{name}“ in „{new}“ umbenennen?"],
+    ["Renaming {n} game...", "Renommage de {n} jeu...", "جارٍ إعادة تسمية {n} لعبة...", "Renombrando {n} juego...", "{n} Spiel wird umbenannt..."],
+    ["Renaming {n} games...", "Renommage de {n} jeux...", "جارٍ إعادة تسمية {n} ألعاب...", "Renombrando {n} juegos...", "{n} Spiele werden umbenannt..."],
+    ["Renamed, but Steam did not start again. Start it yourself.", "Renommé, mais Steam n'a pas redémarré. Lancez-le vous-même.", "تمت إعادة التسمية، لكن Steam لم يُعد التشغيل. شغّله بنفسك.", "Renombrado, pero Steam no volvió a abrirse. Ábrelo tú.", "Umbenannt, aber Steam wurde nicht neu gestartet. Bitte starten Sie es selbst."],
+    ["Renamed to {name}.", "Renommé en {name}.", "أُعيدت التسمية إلى {name}.", "Renombrado como {name}.", "Umbenannt in {name}."],
+    ["Renamed {n} games.", "{n} jeux renommés.", "أُعيدت تسمية {n} ألعاب.", "Se renombraron {n} juegos.", "{n} Spiele wurden umbenannt."],
+    ["Nothing to rename.", "Rien à renommer.", "لا شيء لإعادة تسميته.", "Nada que renombrar.", "Nichts umzubenennen."],
+    ["Could not rename: {error}", "Impossible de renommer : {error}", "تعذّرت إعادة التسمية: {error}", "No se pudo renombrar: {error}", "Umbenennen fehlgeschlagen: {error}"],
+
     // ---- add games
     ["Looking through your game folders...", "Parcours de vos dossiers de jeux...", "جارٍ فحص مجلدات ألعابك...", "Revisando tus carpetas de juegos...", "Ihre Spieleordner werden durchsucht..."],
     ["Could not scan your game folders: {error}", "Impossible d'analyser vos dossiers de jeux : {error}", "تعذّر فحص مجلدات ألعابك: {error}", "No se pudieron revisar tus carpetas de juegos: {error}", "Ihre Spieleordner konnten nicht durchsucht werden: {error}"],
@@ -342,6 +367,7 @@ const I18N = (() => {
     ["Folder not found: {path}", "Dossier introuvable : {path}", "المجلد غير موجود: {path}", "Carpeta no encontrada: {path}", "Ordner nicht gefunden: {path}"],
     ["file not found: {path}", "fichier introuvable : {path}", "الملف غير موجود: {path}", "archivo no encontrado: {path}", "Datei nicht gefunden: {path}"],
     ["unknown Proton version: {name}", "version de Proton inconnue : {name}", "إصدار Proton غير معروف: {name}", "versión de Proton desconocida: {name}", "unbekannte Proton-Version: {name}"],
+    ["a game name cannot be empty", "le nom d'un jeu ne peut pas être vide", "لا يمكن أن يكون اسم اللعبة فارغًا", "el nombre de un juego no puede estar vacío", "ein Spielname darf nicht leer sein"],
     ["not in Steam: {ids}", "absent de Steam : {ids}", "غير موجود في Steam: {ids}", "no está en Steam: {ids}", "nicht in Steam: {ids}"],
   ];
   const out = { fr: {}, ar: {}, es: {}, de: {} };

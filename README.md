@@ -20,12 +20,13 @@ Steam-style control panel that runs in your browser. Works on **Linux** and **Wi
   version (it preselects the one most of your games use; native Linux apps get none).
 - **Control panel:** browse your non-Steam games, fix wrong matches by picking the right
   game, remove artwork, and change settings.
-- **Manage games:** remove a game from Steam (its files stay on disk), clean up every
-  shortcut whose game is gone in one go (*Missing files*), and change the Proton version of
-  any game. Select several games (Ctrl+click, Shift+click, Ctrl+A or the *Select* button) to
-  remove them or change their Proton together, with a single Steam restart. Settings also
-  set the default Proton version for new games, the page Steam opens on (Store, Library,
-  News...) and Steam's own language.
+- **Manage games:** rename games (games added by hand show up as `Game.exe`: *Fix names*
+  gives them their Steam store names in one go), remove a game from Steam (its files stay
+  on disk), clean up every shortcut whose game is gone in one go (*Missing files*), and
+  change the Proton version of any game. Select several games (Ctrl+click, Shift+click,
+  Ctrl+A or the *Select* button) to rename or remove them or change their Proton together,
+  with a single Steam restart. Settings also set the default Proton version for new games,
+  the page Steam opens on (Store, Library, News...) and Steam's own language.
 - **Steam themes:** browse the [Millennium](https://steambrew.app) theme library and
   community themes from GitHub, install themes and switch between them in one click. The
   control panel takes on the colours of the theme you apply.
@@ -34,6 +35,16 @@ Steam-style control panel that runs in your browser. Works on **Linux** and **Wi
   live in `web/i18n.js`, one row per text: corrections from native speakers are welcome.
 - **Steam Deck:** Game Mode themes from [deckthemes.com](https://deckthemes.com) for CSS
   Loader, games on the SD card, and a guard that never restarts Steam in Game Mode.
+
+## Screenshots
+
+![Library of non-Steam games with their artwork](assets/screenshots/library.webp)
+
+| Game page: artwork, name, Proton | Add games from your folders |
+|---|---|
+| ![Game page](assets/screenshots/game.webp) | ![Add games](assets/screenshots/add.webp) |
+| **Fix names: Steam store names in one go** | **Steam themes** |
+| ![Rename games](assets/screenshots/rename.webp) | ![Themes](assets/screenshots/themes.webp) |
 
 ## Install
 
@@ -110,7 +121,7 @@ panel downloads the artwork first, then closes Steam, adds the games to `shortcu
 (keeping every existing entry byte for byte; a backup is saved as
 `shortcuts.vdf.stigot.bak`), adds the Proton choice to `CompatToolMapping` in
 `config.vdf`, and starts Steam again. Games whose executable is already in Steam are not
-offered again. Removing games and changing Proton work the same way: Steam closes, the
+offered again. Renaming, removing games and changing Proton work the same way: Steam closes, the
 files are edited (with the same backups) and Steam starts again.
 
 **Community themes:** below the official library, the Themes tab can also list Millennium
@@ -145,18 +156,8 @@ stigot_deck.py     Steam Deck: Game Mode check, SD card folders, CSS Loader them
 stigot_ui.py       local web server for the control panel
 web/               control panel (plain HTML, CSS and JavaScript, no build step)
 linux/  windows/   installers
-assets/            logo shown in this README (light and dark versions)
+assets/            logo and screenshots shown in this README
 ```
-
-## Limits
-
-- It only adds artwork. A shortcut keeps a name like `Game.exe` until you rename it in
-  Steam (right-click > Properties). Renaming means editing `shortcuts.vdf`, which Steam
-  overwrites while it is running.
-- Matching uses the Steam store, so games that were never on Steam, or were delisted, are
-  not found automatically. Pick them by hand in the control panel.
-- New artwork and themes show up after Steam restarts (there is a button for that).
-- Not affiliated with Valve or the Millennium project. Steam is a trademark of Valve Corporation.
 
 ## Contributing
 
@@ -177,3 +178,6 @@ code under the same license.
 Themes and artwork that Stigot downloads (from the Steam store, the Millennium theme
 library, GitHub and deckthemes.com) are not part of Stigot and keep their authors' own
 licenses.
+
+Stigot is not affiliated with Valve or the Millennium project. Steam is a trademark of Valve
+Corporation.
