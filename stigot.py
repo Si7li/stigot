@@ -17,7 +17,7 @@ Settings live in settings.json next to the log (see DEFAULT_SETTINGS); the web U
 import difflib, json, os, re, struct, subprocess, sys, time
 import urllib.error, urllib.parse, urllib.request
 
-VERSION = "1.1.0"          # must match the release tag (v1.1.0); the release workflow checks
+VERSION = "1.2.0"          # must match the release tag (v1.2.0); the release workflow checks
 REPO = "Si7li/stigot"      # GitHub repository, for the update notice
 
 WINDOWS = os.name == "nt"
