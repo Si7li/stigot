@@ -361,3 +361,36 @@ select:focus { border-color: var(--accent); }
 .pill.update { color: #fff; background: #5c7e10; text-decoration: none; }
 .pill.update:hover { background: #6f9a14; }
 .upd-text a { color: var(--accent); }
+
+/* theme page */
+.theme.clickable { cursor: pointer; }
+.theme-hero { background-size: cover; background-position: center top; }
+.t-desc { color: var(--text); margin: 6px 0 10px; }
+.t-live { margin: 10px 0 4px; display: flex; flex-wrap: wrap; gap: 6px; }
+.t-live a.chip { text-decoration: none; }
+.t-gallery > a { display: block; border-radius: 6px; overflow: hidden; background: var(--bg-deep); }
+.t-gallery > a img { display: block; width: 100%; max-height: 460px; object-fit: contain; }
+.t-thumbs { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0 4px; }
+.t-thumbs img { height: 64px; border-radius: 4px; cursor: pointer; opacity: .55; border: 2px solid transparent; flex-shrink: 0; }
+.t-thumbs img:hover { opacity: .85; }
+.t-thumbs img.on { opacity: 1; border-color: var(--accent); }
+.t-opts { display: grid; gap: 2px; margin: 8px 0; }
+.t-opt { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--line); align-items: center; }
+.t-opt b { color: #fff; font-weight: 500; }
+.t-opt small { display: block; color: var(--muted); margin-top: 2px; }
+.t-opt .chips { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: 45%; }
+.md { color: var(--text); line-height: 1.55; overflow-wrap: anywhere; }
+.md.collapsed { max-height: 420px; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent); mask-image: linear-gradient(180deg, #000 70%, transparent); }
+.md h3, .md h4, .md h5, .md h6 { color: #fff; margin: 18px 0 6px; font-weight: 500; }
+.md h3 { font-size: 20px; } .md h4 { font-size: 17px; } .md h5, .md h6 { font-size: 15px; }
+.md p { margin: 8px 0; }
+.md img { max-width: 100%; max-height: 420px; vertical-align: middle; border-radius: 4px; }
+.md a { color: var(--accent); }
+.md code { background: var(--bg-deep); padding: 1px 5px; border-radius: 3px; font-size: 12.5px; }
+.md pre { background: var(--bg-deep); padding: 10px 12px; border-radius: 4px; overflow-x: auto; font-size: 12.5px; direction: ltr; }
+.md blockquote { margin: 8px 0; padding: 4px 12px; border-inline-start: 3px solid var(--line); color: var(--muted); }
+.md table { border-collapse: collapse; margin: 8px 0; }
+.md td { border: 1px solid var(--line); padding: 6px 8px; vertical-align: top; }
+.md hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+.md ul, .md ol { padding-inline-start: 22px; margin: 6px 0; }
+.t-desc.pre { white-space: pre-line; }

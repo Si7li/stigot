@@ -257,6 +257,7 @@ ROUTES_GET = {
     "/api/themes/gallery": lambda q: themes.gallery(refresh=q.get("refresh", ["0"])[0] == "1"),
     "/api/themes/community": lambda q: themes.community(refresh=q.get("refresh", ["0"])[0] == "1"),
     "/api/themes/inspect": lambda q: themes.inspect(q.get("repo", [""])[0]),
+    "/api/themes/details": lambda q: themes.details(q.get("owner", [""])[0], q.get("repo", [""])[0]),
     "/api/theme-colors": lambda q: themes.theme_colors(),
     "/api/games/scan": lambda q: games.scan(),
     "/api/proton": lambda q: games.proton_info(),
@@ -264,6 +265,7 @@ ROUTES_GET = {
     "/api/steam/language": lambda q: games.steam_language(),
     "/api/deck/themes": lambda q: deck.gallery(refresh=q.get("refresh", ["0"])[0] == "1"),
     "/api/deck/installed": lambda q: deck.installed(),
+    "/api/deck/details": lambda q: deck.details(q.get("id", [""])[0] or None, q.get("folder", [""])[0] or None),
 }
 ROUTES_POST = {
     "/api/shortcuts/fetch": api_fetch,

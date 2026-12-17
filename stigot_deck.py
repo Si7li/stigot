@@ -16,6 +16,7 @@ LIST_CACHE = os.path.join(core.DATA_DIR, "deckthemes.json")
 LIST_TTL = 12 * 3600
 MAX_MANIFEST = 9          # newest theme format the current CSS Loader understands
 THEME_ID = re.compile(r"^[0-9a-fA-F-]{36}$")
+SOURCE_FILE = ".stigot-source.json"   # written next to an installed theme: its deckthemes.com id
 UA = {"User-Agent": "stigot"}
 
 
@@ -127,7 +128,9 @@ def installed():
             continue
         t = _load(os.path.join(p, "theme.json"))
         cfg = _load(os.path.join(p, "config_USER.json")) or _load(os.path.join(p, "config_ROOT.json"))
+        src = _load(os.path.join(p, SOURCE_FILE))
         out.append({"folder": folder, "name": str(t.get("name") or folder),
+                    "id": src.get("id") if THEME_ID.match(str(src.get("id") or "")) else None,
                     "author": re.sub(r"#\d{4}$", "", str(t.get("author") or "")),
                     "version": str(t.get("version") or "").lstrip("vV"), "target": str(t.get("target") or ""),
                     "enabled": bool(cfg.get("active"))})
@@ -228,6 +231,8 @@ def install(theme_id, _depth=0):
         folder = tops[0]
         dest = _folder_path(folder)
         new = os.path.join(tmp, folder)
+        with open(os.path.join(new, SOURCE_FILE), "w", encoding="utf-8") as f:
+            json.dump({"id": theme_id}, f)
         if os.path.isdir(dest):   # update: keep the on/off state and options CSS Loader saved
             for cfg in ("config_USER.json", "config_ROOT.json"):
                 if os.path.isfile(os.path.join(dest, cfg)):
@@ -243,3 +248,59 @@ def install(theme_id, _depth=0):
             if str(dep.get("name") or "").lower() not in have and dep.get("id"):
                 done += install(dep["id"], _depth + 1)
     return done
+
+
+# ---------------------------------------------------------------- live details of one theme
+
+_DETAILS = {}            # theme id -> (time, store page data)
+DETAILS_TTL = 3600
+
+
+def _options(theme):
+    """A theme's own settings (theme.json "patches"), as CSS Loader shows them."""
+    out = []
+    for name, p in list(((theme or {}).get("patches") or {}).items())[:40]:
+        if not isinstance(p, dict):
+            continue
+        values = list((p.get("values") or {}).keys())[:20]
+        out.append({"name": str(name)[:80], "description": str(p.get("description") or "")[:300],
+                    "tab": "", "default": str(p.get("default") or "")[:80],
+                    "values": [str(v)[:60] for v in values]})
+    return out
+
+
+def details(theme_id=None, folder=None):
+    """The theme's page: its deckthemes.com entry fetched live (full description, every screenshot,
+    stars, downloads, dates, dependencies, source), and for an installed theme its options, read
+    from its own theme.json. Store data is kept for an hour."""
+    out = {"live": False, "options": [], "installed_version": None}
+    if folder:
+        p = _folder_path(folder)
+        local = _load(os.path.join(p, "theme.json"))
+        if not local:
+            raise RuntimeError("theme is not installed")
+        out["options"] = _options(local)
+        out["installed_version"] = str(local.get("version") or "").lstrip("vV")
+        if not theme_id:
+            theme_id = _load(os.path.join(p, SOURCE_FILE)).get("id")
+    if theme_id:
+        if not isinstance(theme_id, str) or not THEME_ID.match(theme_id):
+            raise ValueError("invalid theme id")
+        hit = _DETAILS.get(theme_id)
+        if hit and time.time() - hit[0] < DETAILS_TTL:
+            t = hit[1]
+        else:
+            try:
+                t = _api("themes/" + theme_id)
+                _DETAILS[theme_id] = (time.time(), t)
+            except Exception:
+                t = None
+        if t:
+            src = str(t.get("source") or "")
+            m = re.match(r"(https://github\.com/[\w.-]+/[\w.-]+)", src)
+            out.update(_entry(t), live=True, description=str(t.get("description") or "")[:20000],
+                       images=[API + "blobs/" + i["id"] for i in (t.get("images") or []) if THEME_ID.match(str(i.get("id") or ""))][:20],
+                       submitted=str(t.get("submitted") or "")[:10],
+                       dependencies=[str(d.get("displayName") or d.get("name") or "") for d in t.get("dependencies") or []][:20],
+                       source=m.group(1) if m else None)
+    return out

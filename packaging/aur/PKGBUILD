@@ -1,6 +1,6 @@
 # Maintainer: Si7li <177553900+Si7li@users.noreply.github.com>
 pkgname=stigot
-pkgver=1.0.0
+pkgver=1.1.0
 pkgrel=1
 pkgdesc="Artwork, names and Proton for non-Steam games, plus a Steam theme manager, in a local web panel"
 arch=('any')

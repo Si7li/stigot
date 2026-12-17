@@ -95,6 +95,9 @@ def _summary(skin):
 
 # ---------------------------------------------------------------- installed themes
 
+SOURCE_FILE = ".stigot-source.json"   # written next to an installed theme: its GitHub repository
+
+
 def installed_themes():
     d = millennium()["themes_dir"]
     out = []
@@ -109,7 +112,12 @@ def installed_themes():
                 skin = {"name": folder}
             s = _summary(skin)
             gh = skin.get("github") or {}
-            s.update(folder=folder, owner=gh.get("owner", ""), repo=gh.get("repo_name", ""))
+            try:
+                src = json.load(open(os.path.join(d, folder, SOURCE_FILE), encoding="utf-8"))
+            except Exception:
+                src = {}
+            s.update(folder=folder, owner=src.get("owner") or gh.get("owner", ""),
+                     repo=src.get("repo") or gh.get("repo_name", ""))
             out.append(s)
     return {"active": active_theme(), "themes": out}
 
@@ -154,6 +162,8 @@ def install(owner, repo):
         if os.path.exists(dest):
             shutil.rmtree(dest)
         shutil.move(os.path.join(tmp, tops[0]), dest)
+    with open(os.path.join(dest, SOURCE_FILE), "w", encoding="utf-8") as f:
+        json.dump({"owner": owner, "repo": repo}, f)
     core.log(f"theme installed: {owner}/{repo}")
     return folder
 
@@ -202,6 +212,74 @@ def gallery(refresh=False):
     return themes
 
 
+# ---------------------------------------------------------------- live details of one theme
+
+_DETAILS = {}            # (owner, repo) -> (time, details)
+DETAILS_TTL = 3600
+README_NAMES = ("README.md", "readme.md", "Readme.md", "README.MD", "README.markdown", "README")
+
+
+def _options(skin):
+    """The theme's own settings (skin.json "Conditions"), as the user sees them in Millennium."""
+    out = []
+    for name, c in list((skin or {}).get("Conditions", {}).items())[:40]:
+        if not isinstance(c, dict):
+            continue
+        values = list((c.get("values") or {}).keys())[:20]
+        out.append({"name": str(name)[:80], "description": str(c.get("description") or "")[:300],
+                    "tab": str(c.get("tab") or "")[:40], "default": str(c.get("default") or "")[:80],
+                    "values": [str(v)[:60] for v in values]})
+    return out
+
+
+def details(owner, repo):
+    """Everything the theme page shows, fetched live from the theme's GitHub repository: its stars,
+    last update and license (GitHub API), its README and its current skin.json (raw files, which
+    have no rate limit). Kept for an hour."""
+    if not (SAFE_NAME.match(owner or "") and SAFE_NAME.match(repo or "")):
+        raise ValueError("invalid repository")
+    key = (owner.lower(), repo.lower())
+    hit = _DETAILS.get(key)
+    if hit and time.time() - hit[0] < DETAILS_TTL:
+        return hit[1]
+    base = f"https://raw.githubusercontent.com/{owner}/{repo}/HEAD/"
+
+    def readme():
+        for n in README_NAMES:
+            raw = core.get(base + n, 1)
+            if raw:
+                return raw[:100_000].decode("utf-8", "replace")
+        return ""
+
+    def skin():
+        raw = core.get(base + "skin.json", 1)
+        try:
+            return _load_json(raw.decode("utf-8", "replace")) if raw else None
+        except Exception:
+            return None
+
+    with concurrent.futures.ThreadPoolExecutor(3) as ex:
+        f_info = ex.submit(_gh_api, f"/repos/{owner}/{repo}", False)
+        f_readme, f_skin = ex.submit(readme), ex.submit(skin)
+        info, text, sk = f_info.result() or {}, f_readme.result(), f_skin.result()
+    lic = (info.get("license") or {}).get("spdx_id")
+    home = info.get("homepage") or ""
+    out = {
+        "owner": owner, "repo": repo, "url": f"https://github.com/{owner}/{repo}", "raw_base": base,
+        "live": bool(info),   # False: GitHub's API did not answer (rate limit), stats are missing
+        "stars": info.get("stargazers_count"), "forks": info.get("forks_count"),
+        "issues": info.get("open_issues_count"), "updated": (info.get("pushed_at") or "")[:10],
+        "created": (info.get("created_at") or "")[:10],
+        "license": lic if lic and lic != "NOASSERTION" else None,
+        "homepage": home if home.startswith("https://") else None,
+        "topics": (info.get("topics") or [])[:12], "archived": bool(info.get("archived")),
+        "about": info.get("description") or "",
+        "theme": _summary(sk) if sk else None, "options": _options(sk), "readme": text,
+    }
+    _DETAILS[key] = (time.time(), out)
+    return out
+
+
 # ---------------------------------------------------------------- community themes (GitHub, not reviewed)
 
 COMMUNITY_CACHE = os.path.join(core.DATA_DIR, "community.json")
@@ -218,8 +296,9 @@ COMMUNITY_SEED = ["Jonius7/SteamUI-OldGlory", "ejalxndr/simply-dark", "Hexality/
 _THEME_KEYS = ("Patches", "Steam-WebKit", "UseDefaultPatches", "RootColors")
 
 
-def _gh_api(path):
-    """GET a GitHub API path. Waits once (up to a minute) if the rate limit is hit."""
+def _gh_api(path, wait=True):
+    """GET a GitHub API path. Waits once (up to a minute) if the rate limit is hit, unless wait
+    is False (someone is looking at the screen): then it gives up at once."""
     headers = dict(core.UA, Accept="application/vnd.github+json")
     tok = os.environ.get("GITHUB_TOKEN")
     if tok:
@@ -229,7 +308,7 @@ def _gh_api(path):
             return json.loads(urllib.request.urlopen(
                 urllib.request.Request("https://api.github.com" + path, headers=headers), timeout=20).read())
         except urllib.error.HTTPError as e:
-            if e.code not in (403, 429) or attempt:
+            if e.code not in (403, 429) or attempt or not wait:
                 return None
             try:
                 wait = int(e.headers.get("Retry-After") or int(e.headers.get("X-RateLimit-Reset")) - time.time() + 1)

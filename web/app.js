@@ -234,7 +234,7 @@ async function renderLibrary() {
       h("span", { class: "sub sel-count" }, n ? tr("{n} selected", { n }) : tr("Click games to select them (Shift+click for a range, Ctrl+A for all)")),
       h("button", { class: "btn btn-ghost btn-sm", onclick: () => { visible.forEach((x) => sel.add(key(x))); refreshSel(); } }, tr("Select all shown")),
       n ? h("button", { class: "btn btn-ghost btn-sm", onclick: () => { sel.clear(); refreshSel(); } }, tr("Clear")) : "",
-      tool,
+      tool || "",
       n ? h("button", { class: "btn btn-ghost btn-sm", onclick: () => renameDialog(picked()) }, tr("Rename...")) : "",
       n ? h("button", { class: "btn btn-danger", onclick: () => removeGames(picked()) }, tr("Remove {n} from Steam", { n })) : "");
   }
@@ -743,16 +743,18 @@ function deckSection(dk) {
 
   const fillInstalled = () => {
     const pic = (t) => (state.deckThemes || []).find((g) => [g.name, g.theme_name].some((n) => n && n.toLowerCase() === t.name.toLowerCase()));
-    instGrid.replaceChildren(...have.map((t) => deckCard({ ...t, header_image: (pic(t) || {}).header_image }, { installedMode: true })));
+    instGrid.replaceChildren(...have.map((t) => deckCard({ ...t, header_image: (pic(t) || {}).header_image, id: t.id || (pic(t) || {}).id,
+      url: (pic(t) || {}).url }, { installedMode: true })));
     if (!have.length) instGrid.replaceChildren(h("div", { class: "empty" }, tr("No Game Mode themes installed yet.")));
   };
-  const isInstalled = (t) => have.some((x) => [t.name, t.theme_name].some((n) => n && n.toLowerCase() === x.name.toLowerCase()));
+  const installedAs = (t) => have.find((x) => x.id === t.id || [t.name, t.theme_name].some((n) => n && n.toLowerCase() === x.name.toLowerCase()));
+  const isInstalled = (t) => !!installedAs(t);
   function fill() {
     const q = state.themeQuery.toLowerCase();
     const list = (state.deckThemes || []).filter((t) =>
       (!q || `${t.name} ${t.author} ${t.tags.join(" ")}`.toLowerCase().includes(q)) &&
       (!state.deckTag || t.tags.includes(state.deckTag)));
-    galGrid.replaceChildren(...list.slice(0, shown).map((t) => deckCard(t, { installed: isInstalled(t), can: dk.css_loader })));
+    galGrid.replaceChildren(...list.slice(0, shown).map((t) => deckCard(t, { installed: isInstalled(t), folder: (installedAs(t) || {}).folder, can: dk.css_loader })));
     if (list.length > shown) galGrid.append(h("div", { class: "more" },
       h("button", { class: "btn btn-ghost", onclick: () => { shown += 48; fill(); } }, tr("Show more ({n} left)", { n: list.length - shown }))));
     if (!list.length) galGrid.replaceChildren(h("div", { class: "empty" }, tr("No Deck themes match.")));
@@ -797,19 +799,80 @@ function deckCard(t, o) {
     !o.installedMode && t.downloads > 0 && h("span", { class: "chip" }, tr("{n} downloads", { n: compact(t.downloads) })),
     !o.installedMode && t.updated && updatedChip(t.updated, true),
     !o.installedMode && !t.supported && h("span", { class: "chip warn" }, tr("Needs a newer CSS Loader")));
-  const actions = h("div", { class: "actions" });
-  if (o.installedMode) {
-    actions.append(h("button", { class: "btn btn-ghost btn-sm", onclick: () => removeDeckTheme(t) }, tr("Remove")));
-  } else {
-    actions.append(h("button", { class: "btn btn-sm" + (o.installed ? " btn-ghost" : ""), disabled: !o.can || !t.supported,
-      onclick: () => installDeckTheme(t, o.installed) }, o.installed ? tr("Update") : tr("Install")));
-    const url = safeUrl(t.url);
-    if (url) actions.append(h("a", { href: url, target: "_blank", rel: "noopener" }, "deckthemes ↗"));
-  }
-  return h("div", { class: "theme" + (t.enabled ? " active" : "") },
+  const actions = h("div", { class: "actions" }, ...deckActions(t, o));
+  const hasDetails = !!(t.id || t.folder);
+  return h("div", { class: "theme" + (t.enabled ? " active" : "") + (hasDetails ? " clickable" : ""),
+    title: hasDetails ? tr("Click for details") : null,
+    onclick: (e) => { if (hasDetails && !e.target.closest(".actions")) deckDetails(t, o); } },
     h("div", { class: "shot" }, img ? h("img", { src: img, alt: "", loading: "lazy", referrerpolicy: "no-referrer", onerror: (e) => e.target.remove() }) : ""),
     h("div", { class: "info" }, h("h3", {}, t.name), t.author && h("div", { class: "by" }, tr("by {author}", { author: t.author })), chips),
     actions);
+}
+
+function deckActions(t, o, inPage) {
+  const act = (fn) => () => { if (inPage) closeModal(); fn(); };
+  const out = [];
+  if (o.installedMode) {
+    out.push(h("button", { class: "btn btn-ghost btn-sm", onclick: act(() => removeDeckTheme(t)) }, tr("Remove")));
+  } else {
+    out.push(h("button", { class: "btn btn-sm" + (o.installed ? " btn-ghost" : ""), disabled: !o.can || t.supported === false,
+      onclick: act(() => installDeckTheme(t, o.installed)) }, o.installed ? tr("Update") : tr("Install")));
+  }
+  const url = safeUrl(t.url) || (t.id ? "https://deckthemes.com/themes/view?themeId=" + t.id : null);
+  if (url) out.push(h("a", { href: url, target: "_blank", rel: "noopener" }, "deckthemes ↗"));
+  return out;
+}
+
+// a Game Mode theme's page: its deckthemes.com entry, live, and for an installed theme its options
+function deckDetails(t, o) {
+  const mine = {};
+  state.themePage = mine;
+  const img0 = safeUrl(t.header_image);
+  const hero = h("div", { class: "hero theme-hero" }, h("h2", { class: "logo" }, t.name));
+  if (img0) hero.style.backgroundImage = `url("${img0}")`;
+  const bar = h("div", { class: "game-bar" }, ...deckActions(t, o, true),
+    h("span", { class: "chips" },
+      t.version && h("span", { class: "chip" }, "v" + t.version),
+      o.installedMode && (t.enabled
+        ? h("span", { class: "chip ok", title: tr("Switched on in CSS Loader") }, tr("On"))
+        : h("span", { class: "chip", title: tr("Switch it on in Game Mode: ··· button > CSS Loader") }, tr("Off")))));
+  const live = h("div", { class: "chips t-live" }, h("span", { class: "chip" }, tr("Loading details from deckthemes.com...")));
+  const desc = h("div");
+  const sections = h("div");
+  openModal(h("div", {}, hero, h("div", { class: "game-body" }, bar,
+    t.author && h("div", { class: "by" }, tr("by {author}", { author: t.author })), live, desc, sections)));
+
+  const q = new URLSearchParams();
+  if (t.id) q.set("id", t.id);
+  if (o.folder || t.folder) q.set("folder", o.folder || t.folder);
+  api("/api/deck/details?" + q).then((d) => {
+    if (state.themePage !== mine) return;
+    live.replaceChildren(...[
+      d.live && h("span", { class: "chip" }, "★ " + trn(d.stars, "{n} star", "{n} stars")),
+      d.live && d.downloads > 0 && h("span", { class: "chip" }, tr("{n} downloads", { n: compact(d.downloads) })),
+      d.updated && updatedChip(d.updated, true),
+      ...(d.tags || []).map((x) => h("span", { class: "chip" }, x)),
+      d.live && d.supported === false && h("span", { class: "chip warn" }, tr("Needs a newer CSS Loader")),
+      d.dependencies && d.dependencies.length > 0 && h("span", { class: "chip", title: tr("Installed with it, because it needs them") },
+        tr("Also installs: {names}", { names: d.dependencies.join(", ") })),
+      safeUrl(d.source) && h("a", { href: d.source, target: "_blank", rel: "noopener noreferrer", class: "chip" }, tr("Source code") + " ↗"),
+      !d.live && h("span", { class: "chip" }, t.id ? tr("Could not reach deckthemes.com.") : tr("Not found on deckthemes.com.")),
+    ].filter(Boolean));
+    if (o.installedMode && d.live && d.installed_version && newerVersion(d.version, d.installed_version)) {
+      bar.insertBefore(h("button", { class: "btn btn-green btn-sm", onclick: () => { closeModal(); installDeckTheme({ ...t, id: d.id }, true); } },
+        tr("Update to {version}", { version: "v" + d.version })), bar.firstChild);
+    }
+    if (d.description) desc.replaceChildren(h("p", { class: "t-desc pre" }, d.description));
+    const shots = [...new Set([...(d.images || []), img0].filter((u) => safeUrl(u)))];
+    sections.replaceChildren(...[
+      shots.length > 0 && screenshotGallery(shots),
+      d.options.length > 0 && themeOptions(d.options, tr("Change them in Game Mode: ··· button > CSS Loader > this theme. The highlighted value is the default.")),
+      !o.installedMode && !o.folder && h("p", { class: "sub" }, tr("Its options show here once it is installed.")),
+    ].filter(Boolean));
+  }).catch((e) => {
+    if (state.themePage !== mine) return;
+    live.replaceChildren(h("span", { class: "chip warn" }, trErr(e.message)));
+  });
 }
 
 async function installDeckTheme(t, update) {
@@ -841,24 +904,245 @@ function themeCard(t, o) {
     o.community && h("span", { class: "chip warn", title: tr("Not in the official Millennium store. Nobody has reviewed it.") }, tr("Not reviewed")),
     o.community && t.stars > 0 && h("span", { class: "chip", title: tr("GitHub stars") }, "★ " + t.stars),
     o.community && t.updated && updatedChip(t.updated));
-  const actions = h("div", { class: "actions" });
-  if (o.installedMode) {
-    if (!o.active) actions.append(h("button", { class: "btn btn-sm", onclick: () => applyTheme(t) }, tr("Apply")));
-    if (t.folder !== "default" && !o.active) actions.append(h("button", { class: "btn btn-ghost btn-sm", onclick: () => removeTheme(t) }, tr("Remove")));
-    if (o.active) actions.append(h("span", { class: "chip ok" }, "✓ " + tr("In use")));
-  } else {
-    actions.append(h("button", { class: "btn btn-sm" + (o.installed ? " btn-ghost" : ""), disabled: !o.canInstall, onclick: () => installTheme(o.community ? { ...t, community: true } : t, o.installed) },
-      o.installed ? tr("Update") : tr("Install")));
-  }
-  const repoUrl = t.url || (t.owner && t.repo ? `https://github.com/${t.owner}/${t.repo}` : null);
-  if (repoUrl) actions.append(h("a", { href: repoUrl, target: "_blank", rel: "noopener" }, "GitHub ↗"));
-
-  return h("div", { class: "theme" + (o.active ? " active" : "") },
+  const actions = h("div", { class: "actions" }, ...themeActions(t, o));
+  const hasDetails = !!(t.owner && t.repo);
+  return h("div", { class: "theme" + (o.active ? " active" : "") + (hasDetails ? " clickable" : ""),
+    title: hasDetails ? tr("Click for details") : null,
+    onclick: (e) => { if (hasDetails && !e.target.closest(".actions")) themeDetails(t, o); } },
     h("div", { class: "shot" }, img ? h("img", { src: img, alt: "", loading: "lazy", referrerpolicy: "no-referrer", onerror: (e) => e.target.remove() }) : "",
       o.active && h("span", { class: "chip ok badge-active" }, tr("ACTIVE"))),
     h("div", { class: "info" }, h("h3", {}, t.name), t.author && h("div", { class: "by" }, tr("by {author}", { author: t.author })),
       t.description && h("div", { class: "desc" }, t.description), chips),
     actions);
+}
+
+// the buttons of a theme, on its card and on its page (where they close the page first)
+function themeActions(t, o, inPage) {
+  const act = (fn) => () => { if (inPage) closeModal(); fn(); };
+  const out = [];
+  if (o.installedMode) {
+    if (!o.active) out.push(h("button", { class: "btn btn-sm", onclick: act(() => applyTheme(t)) }, tr("Apply")));
+    if (t.folder !== "default" && !o.active) out.push(h("button", { class: "btn btn-ghost btn-sm", onclick: act(() => removeTheme(t)) }, tr("Remove")));
+    if (o.active) out.push(h("span", { class: "chip ok" }, "✓ " + tr("In use")));
+  } else {
+    out.push(h("button", { class: "btn btn-sm" + (o.installed ? " btn-ghost" : ""), disabled: !o.canInstall,
+      onclick: act(() => installTheme(o.community ? { ...t, community: true } : t, o.installed)) }, o.installed ? tr("Update") : tr("Install")));
+  }
+  const repoUrl = t.url || (t.owner && t.repo ? `https://github.com/${t.owner}/${t.repo}` : null);
+  if (repoUrl) out.push(h("a", { href: repoUrl, target: "_blank", rel: "noopener" }, "GitHub ↗"));
+  return out;
+}
+
+// ---------------------------------------------------------------- theme page (live from GitHub)
+const newerVersion = (a, b) => {   // is version a newer than b? ("1.10" > "1.9")
+  const x = String(a || "").split(/[.\-+]/).map(Number), y = String(b || "").split(/[.\-+]/).map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const p = x[i] || 0, q = y[i] || 0;
+    if (isNaN(p) || isNaN(q)) return String(a) !== String(b) && !!a;
+    if (p !== q) return p > q;
+  }
+  return false;
+};
+
+function themeDetails(t, o) {
+  const mine = {};
+  state.themePage = mine;
+  const img0 = safeUrl(t.splash_image) || safeUrl(t.header_image);
+  const hero = h("div", { class: "hero theme-hero" }, h("h2", { class: "logo" }, t.name));
+  if (img0) hero.style.backgroundImage = `url("${img0}")`;
+  const chips = h("span", { class: "chips" },
+    t.has_scripts && h("span", { class: "chip warn", title: tr("This theme runs JavaScript inside Steam. Only install themes you trust.") }, tr("Runs scripts")),
+    t.has_options && h("span", { class: "chip accent" }, tr("Has options")),
+    t.version && h("span", { class: "chip" }, "v" + t.version),
+    o.community && h("span", { class: "chip warn", title: tr("Not in the official Millennium store. Nobody has reviewed it.") }, tr("Not reviewed")));
+  const bar = h("div", { class: "game-bar" }, ...themeActions(t, o, true), chips);
+  const live = h("div", { class: "chips t-live" }, h("span", { class: "chip" }, tr("Loading details from GitHub...")));
+  const sections = h("div");
+  openModal(h("div", {}, hero, h("div", { class: "game-body" }, bar,
+    t.author && h("div", { class: "by" }, tr("by {author}", { author: t.author })),
+    t.description && h("p", { class: "t-desc" }, t.description),
+    live, sections)));
+
+  api(`/api/themes/details?owner=${encodeURIComponent(t.owner)}&repo=${encodeURIComponent(t.repo)}`).then((d) => {
+    if (state.themePage !== mine) return;   // the user moved on
+    const fresh = d.theme || {};
+    live.replaceChildren(...[
+      d.live && d.stars != null && h("span", { class: "chip" }, "★ " + trn(d.stars, "{n} star", "{n} stars")),
+      d.live && d.forks > 0 && h("span", { class: "chip" }, trn(d.forks, "{n} fork", "{n} forks")),
+      d.updated && updatedChip(d.updated),
+      d.license && h("span", { class: "chip" }, tr("License: {license}", { license: d.license })),
+      d.archived && h("span", { class: "chip warn", title: tr("The author no longer updates this theme.") }, tr("Archived")),
+      ...(d.topics || []).filter((x) => !/^(steam|millennium|theme|steam-?theme|millennium-?theme|css)$/i.test(x)).slice(0, 6)
+        .map((x) => h("span", { class: "chip" }, x)),
+      d.homepage && h("a", { href: d.homepage, target: "_blank", rel: "noopener noreferrer", class: "chip" }, tr("Website") + " ↗"),
+      !d.live && h("span", { class: "chip", title: tr("GitHub's limit is reached for now, so stars and dates are missing. They come back within an hour.") }, tr("Stars and dates unavailable")),
+    ].filter(Boolean));
+    if (o.installedMode && fresh.version && t.version && newerVersion(fresh.version, t.version)) {
+      bar.insertBefore(h("button", { class: "btn btn-green btn-sm", onclick: () => { closeModal(); installTheme(t, true); } },
+        tr("Update to {version}", { version: "v" + fresh.version })), bar.firstChild);
+    }
+    const base = { img: d.raw_base, link: d.url + "/blob/HEAD/" };
+    const shots = themeScreenshots(d.readme, base, [fresh.splash_image, fresh.header_image, t.splash_image, t.header_image]);
+    sections.replaceChildren(...[
+      shots.length > 0 && screenshotGallery(shots),
+      d.options.length > 0 && themeOptions(d.options),
+      d.readme && readmeSection(d.readme, base),
+    ].filter(Boolean));
+  }).catch(() => {
+    if (state.themePage !== mine) return;
+    live.replaceChildren(h("span", { class: "chip warn" }, tr("Could not load the details from GitHub.")));
+  });
+}
+
+const BADGE = /shields\.io|badgen\.net|badge|komarev|visitor|star-history|contrib\.rocks|avatars\.githubusercontent|\.svg(\?|#|$)/i;
+function themeScreenshots(readme, base, extra) {
+  const urls = [];
+  for (const u of extra) { const x = mdUrl(u, base.img); if (x) urls.push(x); }
+  const text = (readme || "").replace(/<!--[\s\S]*?-->/g, "");
+  for (const m of text.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)|<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']/gi)) {
+    const x = mdUrl(m[1] || m[2], base.img);
+    if (x) urls.push(x);
+  }
+  return [...new Set(urls)].filter((u) => !BADGE.test(u)).slice(0, 14);
+}
+
+function screenshotGallery(urls) {
+  const big = h("img", { src: urls[0], alt: "", referrerpolicy: "no-referrer" });
+  const link = h("a", { href: urls[0], target: "_blank", rel: "noopener noreferrer", title: tr("Open full size") }, big);
+  const thumbs = h("div", { class: "t-thumbs" });
+  const pick = (u, el) => { big.src = u; link.href = u; thumbs.querySelectorAll("img").forEach((x) => x.classList.toggle("on", x === el)); };
+  for (const u of urls) {
+    const im = h("img", { src: u, alt: "", loading: "lazy", referrerpolicy: "no-referrer",
+      onerror: (e) => e.target.remove() });
+    im.addEventListener("click", () => pick(u, im));
+    thumbs.append(im);
+  }
+  thumbs.firstChild && thumbs.firstChild.classList.add("on");
+  return h("div", {}, h("div", { class: "section-title" }, tr("Screenshots")),
+    h("div", { class: "t-gallery" }, link, urls.length > 1 ? thumbs : ""));
+}
+
+function themeOptions(options, note) {
+  const rows = options.map((op) => h("div", { class: "t-opt" },
+    h("div", {}, h("b", {}, op.name), op.tab && h("span", { class: "sub" }, "  ·  " + op.tab), op.description && h("small", {}, op.description)),
+    h("div", { class: "chips" }, ...(op.values.length ? op.values : [op.default]).map((v) =>
+      h("span", { class: "chip" + (v === op.default ? " accent" : ""), title: v === op.default ? tr("Default") : null }, v)))));
+  const list = h("div", { class: "t-opts" }, ...rows.slice(0, 6));
+  const more = rows.length > 6 && h("button", { class: "btn btn-ghost btn-sm", onclick: () => { list.replaceChildren(...rows); more.remove(); } },
+    tr("Show all {n}", { n: rows.length }));
+  return h("div", {}, h("div", { class: "section-title" }, tr("Theme options ({n})", { n: options.length })),
+    h("p", { class: "sub" }, note || tr("Change them in Steam after applying the theme: Settings > Millennium > Themes. The highlighted value is the default.")),
+    list, more || "");
+}
+
+function readmeSection(text, base) {
+  const body = h("div", { class: "md collapsed" }, ...mdRender(text, base));
+  const toggle = h("button", { class: "btn btn-ghost btn-sm", onclick: () => {
+    const open = body.classList.toggle("collapsed");
+    toggle.textContent = open ? tr("Show more") : tr("Show less");
+  } }, tr("Show more"));
+  return h("div", {}, h("div", { class: "section-title" }, tr("About this theme")), body, toggle);
+}
+
+// ---------------------------------------------------------------- a small, safe Markdown renderer
+// Builds DOM nodes only (never innerHTML): text stays text, raw HTML tags are dropped except
+// images, links and line breaks, and only https URLs are used.
+function mdUrl(u, base) {
+  if (!u) return null;
+  u = String(u).trim();
+  if (/^\/\//.test(u)) u = "https:" + u;
+  else if (/^http:\/\//i.test(u)) u = "https://" + u.slice(7);
+  else if (!/^https:\/\//i.test(u)) {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(u) || u.startsWith("#")) return null;
+    try { u = new URL(u.replace(/^(\.\/|\/)+/, ""), base).href; } catch { return null; }
+  }
+  u = u.replace(/^https:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/(.+\.(png|jpe?g|gif|webp|avif))(\?.*)?$/i, "https://github.com/$1/$2/raw/$3");
+  return safeUrl(u);
+}
+
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39": "'", mdash: "-", ndash: "-", hellip: "..." };
+const unescapeHtml = (s) => s.replace(/&(#?\w+);/g, (m, e) => ENTITIES[e] ?? (/^#\d+$/.test(e) ? String.fromCodePoint(+e.slice(1)) : m));
+
+function mdInline(s, base) {
+  const re = /(!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\))|(\[((?:!\[[^\]]*\]\([^)]*\)|[^\]])+)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\))|(`([^`]+)`)|(\*\*([^*]+)\*\*|__([^_]+)__)|(\*([^*\s][^*]*?)\*|(?<![\w])_([^_]+)_(?![\w]))|(<img\b[^>]*>)|(<br\s*\/?>)|(<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>)|(<\/?[a-zA-Z][^>]*>)|(https:\/\/[^\s<>()]+[^\s<>().,!?:;'"])/g;
+  const out = [];
+  let last = 0, m;
+  const text = (x) => { if (x) out.push(unescapeHtml(x)); };
+  const img = (src, alt) => { const u = mdUrl(src, base.img); return u ? h("img", { src: u, alt: alt || "", loading: "lazy", referrerpolicy: "no-referrer" }) : null; };
+  const link = (href, kids) => {
+    const u = /^#/.test(href || "") ? null : mdUrl(href, base.link);
+    return u ? h("a", { href: u, target: "_blank", rel: "noopener noreferrer" }, ...kids) : h("span", {}, ...kids);
+  };
+  while ((m = re.exec(s))) {
+    text(s.slice(last, m.index));
+    if (m[1]) out.push(img(m[3], m[2]));
+    else if (m[4]) out.push(link(m[6], mdInline(m[5], base)));
+    else if (m[7]) out.push(h("code", {}, unescapeHtml(m[8])));
+    else if (m[9]) out.push(h("b", {}, ...mdInline(m[10] || m[11], base)));
+    else if (m[12]) out.push(h("i", {}, ...mdInline(m[13] || m[14], base)));
+    else if (m[15]) {
+      const src = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(m[15]), alt = /\balt\s*=\s*["']([^"']*)["']/i.exec(m[15]);
+      if (src) out.push(img(src[1], alt && alt[1]));
+    } else if (m[16]) out.push(h("br"));
+    else if (m[17]) out.push(link(m[18], mdInline(m[19], base)));
+    else if (m[21]) out.push(link(m[21], [m[21]]));
+    // m[20]: any other HTML tag, dropped (its text stays)
+    last = re.lastIndex;
+  }
+  text(s.slice(last));
+  return out.filter(Boolean);
+}
+
+function mdRender(src, base) {
+  const lines = src.replace(/\r/g, "").replace(/<!--[\s\S]*?-->/g, "").split("\n");
+  const out = [];
+  let para = [], list = null, quote = null;
+  const flush = () => {
+    if (para.length) { const kids = mdInline(para.join(" "), base); if (kids.length) out.push(h("p", {}, ...kids)); para = []; }
+    if (list) { out.push(list); list = null; }
+    if (quote) { out.push(quote); quote = null; }
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    let m;
+    if (/^\s*(```|~~~)/.test(line)) {
+      flush();
+      const code = [];
+      for (i++; i < lines.length && !/^\s*(```|~~~)/.test(lines[i]); i++) code.push(lines[i]);
+      out.push(h("pre", {}, code.join("\n")));
+    } else if ((m = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line))) {
+      flush();
+      out.push(h("h" + Math.min(6, m[1].length + 2), {}, ...mdInline(m[2], base)));
+    } else if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)) {
+      flush(); out.push(h("hr"));
+    } else if (/^\s*\|.*\|\s*$/.test(line)) {
+      flush();
+      const table = h("table");
+      for (; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++) {
+        if (/^\s*\|[\s:|-]+\|\s*$/.test(lines[i])) continue;   // the |---|---| line
+        const cells = lines[i].trim().slice(1, -1).split("|");
+        table.append(h("tr", {}, ...cells.map((c) => h("td", {}, ...mdInline(c.trim(), base)))));
+      }
+      i--;
+      out.push(table);
+    } else if ((m = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/.exec(line))) {
+      const ordered = /^\s*\d/.test(line);
+      if (para.length || quote) { const l = list; list = null; flush(); list = l; }
+      if (!list || list.tagName !== (ordered ? "OL" : "UL")) { if (list) out.push(list); list = h(ordered ? "ol" : "ul"); }
+      list.append(h("li", {}, ...mdInline(m[1], base)));
+    } else if ((m = /^\s*>\s?(.*)$/.exec(line))) {
+      if (para.length || list) flush();
+      if (!quote) quote = h("blockquote");
+      quote.append(...mdInline(m[1], base), " ");
+    } else if (!line.trim()) {
+      flush();
+    } else {
+      if (list || quote) flush();
+      para.push(line.trim());
+    }
+  }
+  flush();
+  return out;
 }
 
 function updatedChip(iso, calm) {
