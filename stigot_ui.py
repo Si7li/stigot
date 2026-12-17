@@ -18,6 +18,7 @@ import stigot as core  # noqa: E402
 import stigot_themes as themes  # noqa: E402
 import stigot_games as games  # noqa: E402
 import stigot_deck as deck  # noqa: E402
+import stigot_setup as setup  # noqa: E402
 
 WEB = os.path.join(HERE, "web")
 PORT = 27420
@@ -265,6 +266,7 @@ ROUTES_GET = {
     "/api/steam/language": lambda q: games.steam_language(),
     "/api/deck/themes": lambda q: deck.gallery(refresh=q.get("refresh", ["0"])[0] == "1"),
     "/api/deck/installed": lambda q: deck.installed(),
+    "/api/setup": lambda q: setup.status(),
     "/api/deck/details": lambda q: deck.details(q.get("id", [""])[0] or None, q.get("folder", [""])[0] or None),
 }
 ROUTES_POST = {
@@ -286,6 +288,8 @@ ROUTES_POST = {
     "/api/steam/language": lambda b: games.set_steam_language(b.get("language")),
     "/api/deck/install": lambda b: {"installed": deck.install(b.get("id"))},
     "/api/deck/uninstall": lambda b: deck.uninstall(b.get("folder")) or {"ok": True},
+    "/api/setup/millennium": lambda b: setup.install_millennium(),
+    "/api/setup/decky": lambda b: setup.install_decky(),
 }
 
 

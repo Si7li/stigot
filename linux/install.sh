@@ -18,7 +18,7 @@ command -v systemctl >/dev/null || { echo "systemd is required" >&2; exit 1; }
 
 # app files
 mkdir -p "$app/web" "$bin" "$units" "$HOME/.local/share/applications"
-install -m644 "$repo"/stigot.py "$repo"/stigot_themes.py "$repo"/stigot_games.py "$repo"/stigot_deck.py "$repo"/stigot_ui.py "$app/"
+install -m644 "$repo"/stigot.py "$repo"/stigot_themes.py "$repo"/stigot_games.py "$repo"/stigot_deck.py "$repo"/stigot_setup.py "$repo"/stigot_ui.py "$app/"
 install -m644 "$repo"/web/* "$app/web/"
 
 cat > "$bin/stigot" <<EOF

@@ -172,6 +172,7 @@ stigot.py          artwork: Steam paths, shortcut parsing, matching, downloading
 stigot_themes.py   Millennium themes and Steam restart
 stigot_games.py    add, remove and manage games (shortcuts.vdf, Proton, start page)
 stigot_deck.py     Steam Deck: Game Mode check, SD card folders, CSS Loader themes
+stigot_setup.py    one-click installs of Millennium and Decky Loader, with their official installers
 stigot_ui.py       local web server for the control panel
 web/               control panel (plain HTML, CSS and JavaScript, no build step)
 linux/  windows/   installers for the zip

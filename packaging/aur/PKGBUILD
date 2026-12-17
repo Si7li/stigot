@@ -17,7 +17,7 @@ package() {
   cd "$pkgname-$pkgver"
   local app=/usr/share/stigot
 
-  install -Dm644 stigot.py stigot_themes.py stigot_games.py stigot_deck.py stigot_ui.py -t "$pkgdir$app/"
+  install -Dm644 stigot.py stigot_themes.py stigot_games.py stigot_deck.py stigot_setup.py stigot_ui.py -t "$pkgdir$app/"
   install -Dm644 web/* -t "$pkgdir$app/web/"
   # tells the panel how updates are installed, and to set up automatic artwork on first run
   echo aur > "$pkgdir$app/install-kind.txt"

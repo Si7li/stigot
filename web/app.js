@@ -618,6 +618,8 @@ async function renderThemes() {
 
   const dk = state.status.deck || {};
   const onDeck = dk.steamos || dk.steam_deck || dk.decky;
+  const setupInfo = await api("/api/setup").catch(() => ({}));
+  const ms = setupInfo.millennium || {};
   const head = h("div", { class: "page-head" },
     h("div", {}, h("h1", {}, tr("Steam themes")),
       h("div", { class: "sub" }, onDeck
@@ -629,6 +631,14 @@ async function renderThemes() {
     : h("div", { class: "notice warn" }, h("div", {},
         h("h3", {}, tr("Millennium is not installed")),
         h("p", {}, tr("Themes are loaded into Steam by Millennium, a free open-source mod loader. Install it once, start Steam, then come back here.")),
+        ms.possible ? h("div", { class: "setup-row" },
+          h("button", { class: "btn btn-green", onclick: () => runSetup("millennium") }, tr("Install Millennium")),
+          h("small", {}, ms.how === "window"
+            ? tr("Downloads Millennium's official installer and opens it: click Install in it.")
+            : tr("Opens a terminal with Millennium's official installer: type your password there when it asks.")))
+        : ms.reason === "steamos" ? h("p", {}, tr("Millennium does not support SteamOS. Use the Game Mode themes instead."))
+        : ms.reason === "terminal" ? h("p", {}, tr("Run this in a terminal:") + " ", h("code", {}, ms.command)) : "",
+        h("p", { class: "sub" }, tr("Or install it yourself:") + " "),
         state.status.platform === "windows"
           ? h("p", {}, tr("Windows: run the "), h("a", { href: "https://github.com/SteamClientHomebrew/Installer/releases/latest", target: "_blank", rel: "noopener" }, tr("Millennium installer")), ".")
           : h("p", {}, tr("Arch Linux: "), h("code", {}, "yay -S millennium"), "  ·  " + tr("other distros: see") + " ",
@@ -654,7 +664,7 @@ async function renderThemes() {
   linkInput.addEventListener("keydown", (e) => { if (e.key === "Enter" && m.installed) installFromLink(linkInput.value); });
 
   const search = h("input", { type: "search", placeholder: tr("Search themes"), value: state.themeQuery });
-  const deck = onDeck ? deckSection(dk) : null;
+  const deck = onDeck ? deckSection(dk, setupInfo) : null;
   const desktopOnly = onDeck ? h("div", { class: "notice" }, h("div", {},
     h("h3", {}, tr("Desktop only")),
     h("p", {}, tr("The themes below change Steam in Desktop Mode. They do nothing in Game Mode: for that, use the Game Mode themes above.")))) : null;
@@ -722,7 +732,8 @@ async function renderThemes() {
 }
 
 // Game Mode themes: CSS Loader (a Decky Loader plugin) and deckthemes.com
-function deckSection(dk) {
+function deckSection(dk, setupInfo) {
+  const ds = (setupInfo || {}).decky || {};
   const instGrid = h("div", { class: "theme-grid" }, h("div", { class: "empty" }, tr("Loading...")));
   const galGrid = h("div", { class: "theme-grid" }, h("div", { class: "empty" }, tr("Loading Deck themes...")));
   const tagRow = h("div", { class: "tag-row" });
@@ -738,8 +749,12 @@ function deckSection(dk) {
         h("h3", {}, dk.decky ? tr("CSS Loader is not installed") : tr("Decky Loader is not installed")),
         dk.decky
           ? h("p", {}, tr("In Game Mode, press the ··· button, open Decky, open its store and install CSS Loader. Then come back here."))
-          : h("p", {}, tr("Game Mode themes are loaded by CSS Loader, a plugin for Decky Loader. Install Decky from "),
-              link("https://decky.xyz", "decky.xyz"), " " + tr("in Desktop Mode, then install CSS Loader from Decky's store in Game Mode."))));
+          : h("div", {}, h("p", {}, tr("Game Mode themes are loaded by CSS Loader, a plugin for Decky Loader. Install Decky from "),
+              link("https://decky.xyz", "decky.xyz"), " " + tr("in Desktop Mode, then install CSS Loader from Decky's store in Game Mode.")),
+            ds.possible ? h("div", { class: "setup-row" },
+              h("button", { class: "btn btn-green", onclick: () => runSetup("decky") }, tr("Install Decky Loader")),
+              h("small", {}, tr("Opens Decky's official installer. It asks for your password in its own window, and helps if you never set one.")))
+            : ds.reason === "missing" ? h("p", {}, tr("Decky's installer needs these programs: {names}", { names: ds.missing.join(", ") })) : "")));
 
   const fillInstalled = () => {
     const pic = (t) => (state.deckThemes || []).find((g) => [g.name, g.theme_name].some((n) => n && n.toLowerCase() === t.name.toLowerCase()));
@@ -873,6 +888,35 @@ function deckDetails(t, o) {
     if (state.themePage !== mine) return;
     live.replaceChildren(h("span", { class: "chip warn" }, trErr(e.message)));
   });
+}
+
+// ---------------------------------------------------------------- installing Millennium and Decky
+async function runSetup(what) {
+  const name = what === "decky" ? "Decky Loader" : "Millennium";
+  try {
+    const r = await busy(tr("Getting the {name} installer...", { name }), () => api("/api/setup/" + what, {}));
+    toast(what === "decky" ? tr("Decky's installer is open. Follow its windows: it asks for your password.")
+      : r.how === "window" ? tr("Millennium's installer is open. Click Install in it, then restart Steam.")
+      : tr("A terminal is open with Millennium's installer. Type your password there, then restart Steam when it is done."), { ms: 12000 });
+    waitForSetup(what);
+  } catch (e) { toast(tr("Could not start the installer: {error}", { error: trErr(e.message) }), { error: true, ms: 9000 }); }
+}
+
+// check every few seconds whether the install finished, then refresh the Themes tab
+function waitForSetup(what) {
+  clearInterval(state.setupPoll);
+  const until = Date.now() + 20 * 60 * 1000;
+  state.setupPoll = setInterval(async () => {
+    await refreshStatus();
+    const st = state.status || {};
+    const done = what === "decky" ? (st.deck || {}).decky : (st.millennium || {}).installed;
+    if (!done && Date.now() < until) return;
+    clearInterval(state.setupPoll);
+    if (!done) return;
+    toast(what === "decky" ? tr("Decky Loader is installed. Next, CSS Loader: in Game Mode, ··· button > Decky > store.")
+      : tr("Millennium is installed. Restart Steam to load it."), { ms: 12000 });
+    if ((location.hash || "#library") === "#themes") renderThemes();
+  }, 5000);
 }
 
 async function installDeckTheme(t, update) {

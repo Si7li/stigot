@@ -69,6 +69,7 @@ Source: "{#Root}\stigot.py"; DestDir: "{app}\app"; Flags: ignoreversion
 Source: "{#Root}\stigot_themes.py"; DestDir: "{app}\app"; Flags: ignoreversion
 Source: "{#Root}\stigot_games.py"; DestDir: "{app}\app"; Flags: ignoreversion
 Source: "{#Root}\stigot_deck.py"; DestDir: "{app}\app"; Flags: ignoreversion
+Source: "{#Root}\stigot_setup.py"; DestDir: "{app}\app"; Flags: ignoreversion
 Source: "{#Root}\stigot_ui.py"; DestDir: "{app}\app"; Flags: ignoreversion
 Source: "{#Root}\web\*"; DestDir: "{app}\app\web"; Flags: ignoreversion
 Source: "install-kind.txt"; DestDir: "{app}\app"; Flags: ignoreversion

@@ -394,3 +394,5 @@ select:focus { border-color: var(--accent); }
 .md hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 .md ul, .md ol { padding-inline-start: 22px; margin: 6px 0; }
 .t-desc.pre { white-space: pre-line; }
+.setup-row { display: flex; gap: 12px; align-items: center; margin: 12px 0 6px; flex-wrap: wrap; }
+.setup-row small { color: var(--muted); }

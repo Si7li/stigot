@@ -31,7 +31,7 @@ Get-CimInstance Win32_Process -Filter "Name like 'python%'" |
 
 # Copy the app
 New-Item -ItemType Directory -Force -Path (Join-Path $app 'web') | Out-Null
-foreach ($f in 'stigot.py', 'stigot_themes.py', 'stigot_games.py', 'stigot_deck.py', 'stigot_ui.py') {
+foreach ($f in 'stigot.py', 'stigot_themes.py', 'stigot_games.py', 'stigot_deck.py', 'stigot_setup.py', 'stigot_ui.py') {
     Copy-Item (Join-Path $repo $f) $app -Force
 }
 Copy-Item (Join-Path $repo 'web\*') (Join-Path $app 'web') -Force
