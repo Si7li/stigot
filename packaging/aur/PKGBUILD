@@ -11,7 +11,7 @@ optdepends=('millennium: Steam themes in Desktop Mode'
             'libnotify: desktop notifications when artwork is added')
 install=stigot.install
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('c89fcd76be51058110ab46b195a169d6cf1684a5f9e6c2128e2cf2f01f81ddc8')
+sha256sums=('1511b54ff5d1e36f0226bf103e3f302af8b6ee3fd34911850125ac0cbf8ec867')
 
 package() {
   cd "$pkgname-$pkgver"

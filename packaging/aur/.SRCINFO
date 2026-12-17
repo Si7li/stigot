@@ -1,6 +1,6 @@
 pkgbase = stigot
 	pkgdesc = Artwork, names and Proton for non-Steam games, plus a Steam theme manager, in a local web panel
-	pkgver = 1.1.0
+	pkgver = 1.2.0
 	pkgrel = 1
 	url = https://github.com/Si7li/stigot
 	install = stigot.install
@@ -10,7 +10,7 @@ pkgbase = stigot
 	depends = systemd
 	optdepends = millennium: Steam themes in Desktop Mode
 	optdepends = libnotify: desktop notifications when artwork is added
-	source = stigot-1.1.0.tar.gz::https://github.com/Si7li/stigot/archive/refs/tags/v1.1.0.tar.gz
-	sha256sums = c89fcd76be51058110ab46b195a169d6cf1684a5f9e6c2128e2cf2f01f81ddc8
+	source = stigot-1.2.0.tar.gz::https://github.com/Si7li/stigot/archive/refs/tags/v1.2.0.tar.gz
+	sha256sums = 1511b54ff5d1e36f0226bf103e3f302af8b6ee3fd34911850125ac0cbf8ec867
 
 pkgname = stigot
