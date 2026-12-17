@@ -137,7 +137,7 @@ $("#restart-steam").onclick = restartSteam;
 
 // ---------------------------------------------------------------- updates
 const UPDATE_HOW = {
-  aur: "Update it with your package manager, for example: yay -Syu",
+  aur: "Update the package the way you installed it: yay -Syu, or git pull and makepkg -si.",
   setup: "Download and run the new Stigot-Setup.exe. Your settings are kept.",
   zip: "Download the new stigot.zip and run the installer again. Your settings are kept.",
 };

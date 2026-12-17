@@ -64,12 +64,18 @@ To update, run the new `Stigot-Setup.exe`.
 
 ### Arch Linux
 
+Stigot is not on the AUR yet (new AUR accounts are paused for now). Until then, build the
+same package from this repository:
+
 ```sh
-yay -S stigot
+git clone https://github.com/Si7li/stigot.git
+cd stigot/packaging/aur
+makepkg -si
 ```
 
 Then open **Stigot** from your app menu, or run `stigot-ui`. The first time it opens, it
-turns on automatic artwork for your user. Updates come with `yay -Syu`.
+turns on automatic artwork for your user. To update, `git pull` in the `stigot` folder and
+run `makepkg -si` again in `packaging/aur`.
 
 ### Other Linux distributions
 
