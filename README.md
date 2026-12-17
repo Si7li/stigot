@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="Stigot logo" width="300">
+  <img src="assets/logo.svg" alt="Stigot logo" width="240">
 </p>
 
 # Stigot
