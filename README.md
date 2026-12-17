@@ -35,13 +35,13 @@ Steam-style control panel that runs in your browser. Works on **Linux** and **Wi
 
 ## Screenshots
 
-![Library of non-Steam games with their artwork](assets/screenshots/library.webp)
+![Library of non-Steam games with their artwork](assets/screenshots/library-2.webp)
 
 | Game page: artwork, name, Proton | Add games from your folders |
 |---|---|
-| ![Game page](assets/screenshots/game.webp) | ![Add games](assets/screenshots/add.webp) |
+| ![Game page](assets/screenshots/game-2.webp) | ![Add games](assets/screenshots/add-2.webp) |
 | **Fix names: Steam store names in one go** | **Steam themes** |
-| ![Rename games](assets/screenshots/rename.webp) | ![Themes](assets/screenshots/themes.webp) |
+| ![Rename games](assets/screenshots/rename-2.webp) | ![Themes](assets/screenshots/themes-2.webp) |
 
 ## Install
 
