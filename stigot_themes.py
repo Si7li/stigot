@@ -278,6 +278,7 @@ def _gh_api(path, wait=True):
             if e.code not in (403, 429) or attempt or not wait:
                 return None
             try:
+                # without a token github allows 60 calls an hour, so wait for the reset instead of failing
                 wait = int(e.headers.get("Retry-After") or int(e.headers.get("X-RateLimit-Reset")) - time.time() + 1)
             except Exception:
                 wait = 30

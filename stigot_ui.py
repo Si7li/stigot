@@ -14,6 +14,7 @@ import stigot_setup as setup
 
 WEB = os.path.join(HERE, "web")
 PORT = 27420
+# new every run, so random websites open in the browser can't use the api
 TOKEN = secrets.token_urlsafe(24)
 IDLE_EXIT = 600
 LAST_SEEN = [time.time()]
@@ -26,7 +27,7 @@ STARTUP_LNK = "Stigot.lnk"
 
 
 def _startup_dir():
-    return os.path.join(os.environ.get("APPDATA", ""), r"Microsoft\Windows\Start Menu\Programs\Startup")
+    return core.startup_dir()
 
 
 def watcher_status():
@@ -96,6 +97,7 @@ def api_status():
         "steam_running": themes.steam_running(),
         "millennium": m,
         "deck": deck.info(),
+        "theme_engine": core.load_settings().get("theme_engine", "auto"),
         "steam_language": games.steam_language()["language"],
         "watcher": watcher_status(),
         "data_dir": core.DATA_DIR,
@@ -150,6 +152,10 @@ def api_settings_save(body):
     for k in ("notifications", "skip_installers", "check_updates"):
         if k in body:
             s[k] = bool(body[k])
+    if "theme_engine" in body:
+        if body["theme_engine"] not in ("auto", "millennium", "decky", "both"):
+            raise ValueError("unknown theme engine")
+        s["theme_engine"] = body["theme_engine"]
     if "match_threshold" in body:
         s["match_threshold"] = min(0.95, max(0.3, float(body["match_threshold"])))
     if "ignore_folders" in body:
@@ -271,6 +277,8 @@ ROUTES_POST = {
     "/api/deck/uninstall": lambda b: deck.uninstall(b.get("folder")) or {"ok": True},
     "/api/setup/millennium": lambda b: setup.install_millennium(),
     "/api/setup/decky": lambda b: setup.install_decky(),
+    "/api/setup/cef-flag": lambda b: setup.add_cef_flag(),
+    "/api/setup/developer-mode": lambda b: setup.open_developer_settings(),
 }
 
 
@@ -281,6 +289,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def _host_ok(self):
+        # stops dns rebinding, i.e. some other domain that points at 127.0.0.1
         host = (self.headers.get("Host") or "").lower()
         return host in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}")
 
@@ -385,6 +394,7 @@ def main():
     def idle_watch():
         while True:
             time.sleep(30)
+            # nobody has the panel open anymore, no reason to keep running
             if time.time() - LAST_SEEN[0] > IDLE_EXIT:
                 srv.shutdown()
                 return

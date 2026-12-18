@@ -35,6 +35,7 @@ Categories=Game;
 EOF
 
 python3 -I "$app/stigot.py" --sync-units
+# systemd only starts stigot when steam saves its shortcuts, nothing sits in the background
 systemctl --user daemon-reload
 systemctl --user enable stigot.path >/dev/null 2>&1
 systemctl --user restart stigot.path

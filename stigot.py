@@ -28,6 +28,7 @@ DEFAULT_SETTINGS = {
     "default_proton": "",
     "ui_language": "",
     "check_updates": True,
+    "theme_engine": "auto",
 }
 
 UA = {"User-Agent": "Mozilla/5.0"}
@@ -87,6 +88,10 @@ def load_skipped():
 def save_skipped(d):
     os.makedirs(DATA_DIR, exist_ok=True)
     json.dump(d, open(STATE, "w", encoding="utf-8"))
+
+
+def startup_dir():
+    return os.path.join(os.environ.get("APPDATA", ""), r"Microsoft\Windows\Start Menu\Programs\Startup")
 
 
 def steam_root():
@@ -152,6 +157,7 @@ def get(url, min_size=500):
         except urllib.error.HTTPError as e:
             if e.code != 429:
                 return None
+            # the store api rate limits pretty fast, back off a bit and try again
             time.sleep(5 * (attempt + 1))
         except Exception:
             return None
@@ -373,7 +379,7 @@ def single_instance():
         import ctypes
         k32 = ctypes.windll.kernel32
         single_instance.handle = k32.CreateMutexW(None, False, "Local\\stigot-watcher")
-        return k32.GetLastError() != 183
+        return k32.GetLastError() != 183  # 183 means the mutex already exists, so another watcher is up
     import fcntl
     os.makedirs(DATA_DIR, exist_ok=True)
     single_instance.handle = open(os.path.join(DATA_DIR, "watch.lock"), "w")
@@ -402,6 +408,7 @@ def watch():
         time.sleep(3)
         now = snapshot()
         if now != last:
+            # steam writes the file in a few goes, give it a sec to finish
             time.sleep(2)
             try:
                 process_all()
@@ -428,6 +435,7 @@ def watch_paths():
 
 
 def sync_units():
+    # systemd reads % as a specifier, so double it in paths
     esc = lambda p: p.replace("%", "%%")
     script = esc(os.path.abspath(__file__))
     units = {
@@ -438,6 +446,7 @@ def sync_units():
         "stigot.service": "\n".join(
             ["[Unit]", "Description=Download Steam artwork for new non-Steam shortcuts", "",
              "[Service]", "Type=oneshot",
+             # sync first, so an account added since last time gets watched too
              f'ExecStart=/usr/bin/env python3 -I "{script}" --sync-units',
              f'ExecStart=/usr/bin/env python3 -I "{script}"', ""]),
     }
@@ -456,6 +465,7 @@ def sync_units():
     if changed:
         log("watch list updated: " + ", ".join(watch_paths()))
         subprocess.run(["systemctl", "--user", "daemon-reload"], check=False)
+        # --no-block because this can run from inside the service itself
         subprocess.run(["systemctl", "--user", "--no-block", "try-restart", "stigot.path"], check=False)
     return changed
 

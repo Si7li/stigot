@@ -1,3 +1,4 @@
+/* colours are variables so the panel can follow the active steam theme */
 :root {
   --bg: #1b2838;
   --panel: #233447;
@@ -324,6 +325,7 @@ select:focus { border-color: var(--accent); }
 .sel-bar .sel-count { margin-inline-end: auto; color: var(--text); }
 .grid { margin-bottom: 80px; }
 
+/* arabic flips the page, these bits have to be flipped back by hand */
 [dir="rtl"] .switch span::before { left: auto; right: 3px; }
 [dir="rtl"] .switch input:checked + span::before { transform: translateX(-18px); }
 .mono, code { direction: ltr; unicode-bidi: isolate; }

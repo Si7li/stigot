@@ -29,7 +29,9 @@ Steam-style control panel that runs in your browser. Works on **Linux** and **Wi
   the page Steam opens on (Store, Library, News...) and Steam's own language.
 - **Steam themes:** browse the [Millennium](https://steambrew.app) theme library and
   community themes from GitHub, install themes and switch between them in one click. The
-  control panel takes on the colours of the theme you apply.
+  control panel takes on the colours of the theme you apply. For Big Picture and the Steam
+  Deck's Game Mode there are [deckthemes.com](https://deckthemes.com) themes through
+  Decky Loader and CSS Loader, on Linux and Windows.
 - **Languages:** the control panel is in English, French, Arabic (right to left), Spanish
   and German, and follows Steam's language unless you pick one in Settings. Translations
   live in `web/i18n.js`, one row per text: corrections from native speakers are welcome.
@@ -101,6 +103,21 @@ Themes are injected into Steam by [Millennium](https://docs.steambrew.app/users/
 a free open-source mod loader. Install it once (Arch: `yay -S millennium`, Windows:
 the Millennium installer), start Steam, and the Themes tab becomes active.
 Flatpak and Snap versions of Steam are not supported by Millennium.
+
+### Big Picture themes on Windows
+
+Decky Loader has Windows builds now, so CSS Loader themes work in Big Picture there too.
+Pick *Both* or *Decky Loader* under Settings > Themes, then click **Install Decky Loader**
+on the Themes tab. Stigot downloads Decky's official Windows build into
+`%USERPROFILE%\homebrew\services`, checks it against its published checksum, starts it at
+login, and creates the empty `.cef-enable-remote-debugging` file in the Steam folder that
+Decky needs to reach Steam. Then restart Steam, open Big Picture, press Ctrl+2 and get
+CSS Loader from Decky's store.
+
+CSS Loader also needs Windows **Developer Mode** (Windows Settings, *For developers* page) to
+link its themes into Steam, otherwise themes with their own pictures or fonts look broken.
+The Themes tab tells you when it is off. Decky on Windows is new, so expect a rough edge
+or two.
 
 ### Steam Deck
 

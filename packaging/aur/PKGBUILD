@@ -19,6 +19,7 @@ package() {
 
   install -Dm644 stigot.py stigot_themes.py stigot_games.py stigot_deck.py stigot_setup.py stigot_ui.py -t "$pkgdir$app/"
   install -Dm644 web/* -t "$pkgdir$app/web/"
+  # lets the panel know updates come from pacman
   echo aur > "$pkgdir$app/install-kind.txt"
 
   install -dm755 "$pkgdir/usr/bin"

@@ -16,6 +16,7 @@ jobs:
       contents: write
     env:
       PY_VERSION: "3.14.11"
+      # pinned, so a swapped download breaks the build instead of shipping
       PY_SHA256: "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
       INNO_URL: "https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe"
       INNO_SHA256: "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0"

@@ -9,6 +9,8 @@ MAX_MANIFEST = 9
 THEME_ID = re.compile(r"^[0-9a-fA-F-]{36}$")
 SOURCE_FILE = ".stigot-source.json"
 UA = {"User-Agent": "stigot"}
+CEF_FLAG = ".cef-enable-remote-debugging"
+LOADER_EXES = ("PluginLoader_noconsole.exe", "PluginLoader.exe")
 
 
 def decky_home():
@@ -30,6 +32,31 @@ def steamos():
 def steam_deck():
     return _read("/sys/class/dmi/id/board_vendor").lower() == "valve" and \
         _read("/sys/class/dmi/id/product_name") in ("Jupiter", "Galileo")
+
+
+def loader_exe():
+    for name in LOADER_EXES:
+        p = os.path.join(decky_home(), "services", name)
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def developer_mode():
+    # windows only lets normal users make symlinks with this on, and css loader needs one
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock") as k:
+            return winreg.QueryValueEx(k, "AllowDevelopmentWithoutDevLicense")[0] == 1
+    except OSError:
+        return False
+
+
+def windows_info():
+    root = core.steam_root() or ""
+    return {"developer_mode": developer_mode(),
+            "themes_linked": bool(root) and os.path.lexists(os.path.join(root, "steamui", "themes_custom")),
+            "cef_flag": bool(root) and os.path.isfile(os.path.join(root, CEF_FLAG))}
 
 
 def css_loader_installed():
@@ -79,9 +106,12 @@ def removable_game_folders():
 
 def info():
     decky = os.path.isdir(os.path.join(decky_home(), "plugins"))
+    if core.WINDOWS:
+        # the plugins folder only shows up once decky has run, the exe is there right away
+        decky = decky or bool(loader_exe())
     return {"steamos": steamos(), "steam_deck": steam_deck(), "decky": decky,
             "css_loader": decky and css_loader_installed(), "game_mode": game_mode(),
-            "themes_dir": themes_dir()}
+            "themes_dir": themes_dir(), "windows": windows_info() if core.WINDOWS else None}
 
 
 def themes_dir():
@@ -192,6 +222,7 @@ def install(theme_id, _depth=0):
     os.makedirs(base, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=decky_home(), prefix=".stigot-") as tmp:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
+            # a zip can hold paths like ../../something, refuse those before extracting anything
             root = os.path.realpath(tmp)
             for m in z.infolist():
                 target = os.path.realpath(os.path.join(tmp, m.filename))
@@ -207,6 +238,7 @@ def install(theme_id, _depth=0):
         with open(os.path.join(new, SOURCE_FILE), "w", encoding="utf-8") as f:
             json.dump({"id": theme_id}, f)
         if os.path.isdir(dest):
+            # keep the user's theme settings when updating
             for cfg in ("config_USER.json", "config_ROOT.json"):
                 if os.path.isfile(os.path.join(dest, cfg)):
                     shutil.copy2(os.path.join(dest, cfg), os.path.join(new, cfg))

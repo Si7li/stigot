@@ -1,4 +1,4 @@
-"use strict";
+"use strict";  // everything is built with h(), never innerHTML: theme readmes come from anyone on github
 
 const TOKEN = document.querySelector('meta[name="stigot-token"]').content;
 const $ = (s, el = document) => el.querySelector(s);
@@ -55,6 +55,9 @@ function h(tag, attrs = {}, ...kids) {
   for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
   return el;
 }
+// on windows, decky only runs in big picture, so "game mode" and the ··· button make no sense there
+const bp = () => (state.status || {}).platform === "windows";
+const gm = (gameMode, bigPicture) => tr(bp() ? bigPicture : gameMode);
 const safeUrl = (u) => (typeof u === "string" && /^https:\/\//i.test(u) ? u : null);
 
 async function api(path, body) {
@@ -600,13 +603,16 @@ async function renderThemes() {
 
   const dk = state.status.deck || {};
   const onDeck = dk.steamos || dk.steam_deck || dk.decky;
+  const engine = state.status.theme_engine || "auto";
+  const showDeck = engine === "decky" || engine === "both" || (engine === "auto" && onDeck);
+  const showMill = engine !== "decky";
   const setupInfo = await api("/api/setup").catch(() => ({}));
   const ms = setupInfo.millennium || {};
   const head = h("div", { class: "page-head" },
     h("div", {}, h("h1", {}, tr("Steam themes")),
-      h("div", { class: "sub" }, onDeck
-        ? tr("Game Mode themes use CSS Loader. Desktop Mode themes use Millennium.")
-        : tr("Powered by Millennium. Applying a theme restarts Steam."))));
+      h("div", { class: "sub" }, !showDeck ? tr("Powered by Millennium. Applying a theme restarts Steam.")
+        : !showMill ? gm("Game Mode themes use CSS Loader.", "Big Picture themes use CSS Loader.")
+        : gm("Game Mode themes use CSS Loader. Desktop Mode themes use Millennium.", "Big Picture themes use CSS Loader. Desktop themes use Millennium."))));
 
   const notice = m.installed
     ? null
@@ -643,15 +649,25 @@ async function renderThemes() {
   linkInput.addEventListener("keydown", (e) => { if (e.key === "Enter" && m.installed) installFromLink(linkInput.value); });
 
   const search = h("input", { type: "search", placeholder: tr("Search themes"), value: state.themeQuery });
-  const deck = onDeck ? deckSection(dk, setupInfo) : null;
-  const desktopOnly = onDeck ? h("div", { class: "notice" }, h("div", {},
+  const deck = showDeck ? deckSection(dk, setupInfo) : null;
+  const desktopOnly = showDeck ? h("div", { class: "notice" }, h("div", {},
     h("h3", {}, tr("Desktop only")),
-    h("p", {}, tr("The themes below change Steam in Desktop Mode. They do nothing in Game Mode: for that, use the Game Mode themes above.")))) : null;
+    h("p", {}, gm("The themes below change Steam in Desktop Mode. They do nothing in Game Mode: for that, use the Game Mode themes above.",
+      "The themes below change the normal Steam window. They do nothing in Big Picture: for that, use the Big Picture themes above.")))) : null;
 
+  // people on a normal pc would never find the decky option otherwise
+  const deckyHint = engine === "auto" && !showDeck ? h("div", { class: "notice slim" },
+    h("p", { class: "grow" }, tr("Want themes for Big Picture too? They come from CSS Loader, which you can turn on in Settings.")),
+    h("button", { class: "btn btn-sm", onclick: () => { location.hash = "#settings"; } }, tr("Settings"))) : "";
   view.replaceChildren(head,
-    h("div", { class: "toolbar search-bar" }, search),
-    ...(deck ? deck.parts : []),
-    onDeck ? h("h2", { class: "group-title" }, tr("Desktop Mode themes (Millennium)")) : "",
+    h("div", { class: "toolbar search-bar" }, search), deckyHint,
+    ...(deck ? deck.parts : []));
+  if (!showMill) {
+    search.addEventListener("input", () => { state.themeQuery = search.value; deck.fill(); });
+    return;
+  }
+  view.append(
+    showDeck ? h("h2", { class: "group-title" }, gm("Desktop Mode themes (Millennium)", "Desktop themes (Millennium)")) : "",
     desktopOnly || "", notice || "",
     h("div", { class: "section-title" }, tr("Installed")), instGrid,
     h("div", { class: "section-title" }, tr("Browse themes")),
@@ -719,26 +735,45 @@ function deckSection(dk, setupInfo) {
   let have = [];
   let shown = 24;
   const link = (href, text) => h("a", { href, target: "_blank", rel: "noopener" }, text);
+  const win = dk.windows || {};
+  const deckyMissing = bp()
+    ? h("div", {}, h("p", {}, tr("Big Picture themes are loaded by CSS Loader, a plugin for Decky Loader. Decky's Windows version is new, so expect a rough edge or two.")),
+        ds.possible ? h("div", { class: "setup-row" },
+          h("button", { class: "btn btn-green", onclick: () => runSetup("decky") }, tr("Install Decky Loader")),
+          h("small", {}, tr("Downloads Decky's official Windows build, starts it now and at every login, and turns on the Steam setting it needs.")))
+        : ds.reason === "steam" ? h("p", {}, tr("Steam was not found on this PC.")) : "")
+    : h("div", {}, h("p", {}, tr("Game Mode themes are loaded by CSS Loader, a plugin for Decky Loader. Install Decky from "),
+          link("https://decky.xyz", "decky.xyz"), " " + tr("in Desktop Mode, then install CSS Loader from Decky's store in Game Mode.")),
+        ds.possible ? h("div", { class: "setup-row" },
+          h("button", { class: "btn btn-green", onclick: () => runSetup("decky") }, tr("Install Decky Loader")),
+          h("small", {}, tr("Opens Decky's official installer. It asks for your password in its own window, and helps if you never set one.")))
+        : ds.reason === "missing" ? h("p", {}, tr("Decky's installer needs these programs: {names}", { names: ds.missing.join(", ") })) : "");
   const notice = dk.css_loader
     ? h("div", { class: "notice" }, h("div", {},
         h("h3", {}, tr("How to turn a theme on")),
-        h("p", {}, tr("Install themes here, then in Game Mode press the ··· button, open CSS Loader and switch the theme on. Its options are there too."))))
+        h("p", {}, gm("Install themes here, then in Game Mode press the ··· button, open CSS Loader and switch the theme on. Its options are there too.",
+          "Install themes here, then in Big Picture press Ctrl+2 (or the Steam button + A), open CSS Loader and switch the theme on. Its options are there too."))))
     : h("div", { class: "notice warn" }, h("div", {},
         h("h3", {}, dk.decky ? tr("CSS Loader is not installed") : tr("Decky Loader is not installed")),
         dk.decky
-          ? h("p", {}, tr("In Game Mode, press the ··· button, open Decky, open its store and install CSS Loader. Then come back here."))
-          : h("div", {}, h("p", {}, tr("Game Mode themes are loaded by CSS Loader, a plugin for Decky Loader. Install Decky from "),
-              link("https://decky.xyz", "decky.xyz"), " " + tr("in Desktop Mode, then install CSS Loader from Decky's store in Game Mode.")),
-            ds.possible ? h("div", { class: "setup-row" },
-              h("button", { class: "btn btn-green", onclick: () => runSetup("decky") }, tr("Install Decky Loader")),
-              h("small", {}, tr("Opens Decky's official installer. It asks for your password in its own window, and helps if you never set one.")))
-            : ds.reason === "missing" ? h("p", {}, tr("Decky's installer needs these programs: {names}", { names: ds.missing.join(", ") })) : "")));
+          ? h("p", {}, gm("In Game Mode, press the ··· button, open Decky, open its store and install CSS Loader. Then come back here.",
+              "Restart Steam and open Big Picture, press Ctrl+2 (or the Steam button + A), open Decky, open its store and install CSS Loader. Then come back here."))
+          : deckyMissing));
+  const fixes = [];
+  if (bp() && dk.decky && win.cef_flag === false) fixes.push(h("div", { class: "notice warn" }, h("div", {},
+    h("h3", {}, tr("Decky cannot reach Steam")),
+    h("p", {}, tr("Decky needs Steam's debugging switch: an empty file named .cef-enable-remote-debugging in the Steam folder.")),
+    h("div", { class: "setup-row" }, h("button", { class: "btn", onclick: () => setupFix("cef-flag", tr("Done. Restart Steam so Decky can load.")) }, tr("Add it"))))));
+  if (bp() && dk.css_loader && !win.developer_mode && !win.themes_linked) fixes.push(h("div", { class: "notice warn" }, h("div", {},
+    h("h3", {}, tr("Turn on Developer Mode")),
+    h("p", {}, tr("CSS Loader needs it on Windows to link its themes into Steam. Without it, themes with their own pictures or fonts look broken. Turn it on, then restart your PC.")),
+    h("div", { class: "setup-row" }, h("button", { class: "btn", onclick: () => setupFix("developer-mode", tr("Windows Settings is open: switch Developer Mode on.")) }, tr("Open the setting"))))));
 
   const fillInstalled = () => {
     const pic = (t) => (state.deckThemes || []).find((g) => [g.name, g.theme_name].some((n) => n && n.toLowerCase() === t.name.toLowerCase()));
     instGrid.replaceChildren(...have.map((t) => deckCard({ ...t, header_image: (pic(t) || {}).header_image, id: t.id || (pic(t) || {}).id,
       url: (pic(t) || {}).url }, { installedMode: true })));
-    if (!have.length) instGrid.replaceChildren(h("div", { class: "empty" }, tr("No Game Mode themes installed yet.")));
+    if (!have.length) instGrid.replaceChildren(h("div", { class: "empty" }, gm("No Game Mode themes installed yet.", "No Big Picture themes installed yet.")));
   };
   const installedAs = (t) => have.find((x) => x.id === t.id || [t.name, t.theme_name].some((n) => n && n.toLowerCase() === x.name.toLowerCase()));
   const isInstalled = (t) => !!installedAs(t);
@@ -773,7 +808,7 @@ function deckSection(dk, setupInfo) {
   load(false);
   return {
     fill,
-    parts: [h("h2", { class: "group-title" }, tr("Game Mode themes (CSS Loader)")), notice,
+    parts: [h("h2", { class: "group-title" }, gm("Game Mode themes (CSS Loader)", "Big Picture themes (CSS Loader)")), notice, ...fixes,
       h("div", { class: "section-title" }, tr("Installed")), instGrid,
       h("div", { class: "section-title" }, tr("Browse Deck themes")), bar, tagRow, galGrid],
   };
@@ -787,7 +822,7 @@ function deckCard(t, o) {
     t.version && h("span", { class: "chip" }, "v" + t.version),
     o.installedMode && (t.enabled
       ? h("span", { class: "chip ok", title: tr("Switched on in CSS Loader") }, tr("On"))
-      : h("span", { class: "chip", title: tr("Switch it on in Game Mode: ··· button > CSS Loader") }, tr("Off"))),
+      : h("span", { class: "chip", title: gm("Switch it on in Game Mode: ··· button > CSS Loader", "Switch it on in Big Picture: Ctrl+2 > CSS Loader") }, tr("Off"))),
     !o.installedMode && t.stars > 0 && h("span", { class: "chip", title: tr("Stars on deckthemes.com") }, "★ " + t.stars),
     !o.installedMode && t.downloads > 0 && h("span", { class: "chip" }, tr("{n} downloads", { n: compact(t.downloads) })),
     !o.installedMode && t.updated && updatedChip(t.updated, true),
@@ -827,7 +862,7 @@ function deckDetails(t, o) {
       t.version && h("span", { class: "chip" }, "v" + t.version),
       o.installedMode && (t.enabled
         ? h("span", { class: "chip ok", title: tr("Switched on in CSS Loader") }, tr("On"))
-        : h("span", { class: "chip", title: tr("Switch it on in Game Mode: ··· button > CSS Loader") }, tr("Off")))));
+        : h("span", { class: "chip", title: gm("Switch it on in Game Mode: ··· button > CSS Loader", "Switch it on in Big Picture: Ctrl+2 > CSS Loader") }, tr("Off")))));
   const live = h("div", { class: "chips t-live" }, h("span", { class: "chip" }, tr("Loading details from deckthemes.com...")));
   const desc = h("div");
   const sections = h("div");
@@ -838,6 +873,7 @@ function deckDetails(t, o) {
   if (t.id) q.set("id", t.id);
   if (o.folder || t.folder) q.set("folder", o.folder || t.folder);
   api("/api/deck/details?" + q).then((d) => {
+    // they already opened another theme, drop this answer
     if (state.themePage !== mine) return;
     live.replaceChildren(...[
       d.live && h("span", { class: "chip" }, "★ " + trn(d.stars, "{n} star", "{n} stars")),
@@ -858,7 +894,8 @@ function deckDetails(t, o) {
     const shots = [...new Set([...(d.images || []), img0].filter((u) => safeUrl(u)))];
     sections.replaceChildren(...[
       shots.length > 0 && screenshotGallery(shots),
-      d.options.length > 0 && themeOptions(d.options, tr("Change them in Game Mode: ··· button > CSS Loader > this theme. The highlighted value is the default.")),
+      d.options.length > 0 && themeOptions(d.options, gm("Change them in Game Mode: ··· button > CSS Loader > this theme. The highlighted value is the default.",
+        "Change them in Big Picture: Ctrl+2 > CSS Loader > this theme. The highlighted value is the default.")),
       !o.installedMode && !o.folder && h("p", { class: "sub" }, tr("Its options show here once it is installed.")),
     ].filter(Boolean));
   }).catch((e) => {
@@ -871,11 +908,25 @@ async function runSetup(what) {
   const name = what === "decky" ? "Decky Loader" : "Millennium";
   try {
     const r = await busy(tr("Getting the {name} installer...", { name }), () => api("/api/setup/" + what, {}));
+    if (r.how === "windows") {
+      // nothing to wait for here, the windows install is done when the request returns
+      toast(tr("Decky Loader is installed and running. Restart Steam, open Big Picture, press Ctrl+2 and get CSS Loader from Decky's store."), { ms: 15000 });
+      renderThemes();
+      return;
+    }
     toast(what === "decky" ? tr("Decky's installer is open. Follow its windows: it asks for your password.")
       : r.how === "window" ? tr("Millennium's installer is open. Click Install in it, then restart Steam.")
       : tr("A terminal is open with Millennium's installer. Type your password there, then restart Steam when it is done."), { ms: 12000 });
     waitForSetup(what);
   } catch (e) { toast(tr("Could not start the installer: {error}", { error: trErr(e.message) }), { error: true, ms: 9000 }); }
+}
+
+async function setupFix(what, done) {
+  try {
+    await api("/api/setup/" + what, {});
+    toast(done, { ms: 9000 });
+  } catch (e) { toast(trErr(e.message), { error: true, ms: 9000 }); }
+  renderThemes();
 }
 
 function waitForSetup(what) {
@@ -899,7 +950,7 @@ async function installDeckTheme(t, update) {
     const r = await busy(update ? tr("Updating {name}...", { name: t.name }) : tr("Installing {name}...", { name: t.name }), () => api("/api/deck/install", { id: t.id }));
     const extra = r.installed.length > 1 ? " " + tr("(also needed: {names})", { names: r.installed.slice(1).join(", ") }) : "";
     toast(update ? tr("{name} updated{extra}. Your CSS Loader settings were kept.", { name: t.name, extra })
-                 : tr("{name} installed{extra}. Turn it on in Game Mode: ··· button > CSS Loader.", { name: t.name, extra }), { ms: 9000 });
+                 : tr(bp() ? "{name} installed{extra}. Turn it on in Big Picture: Ctrl+2 > CSS Loader." : "{name} installed{extra}. Turn it on in Game Mode: ··· button > CSS Loader.", { name: t.name, extra }), { ms: 9000 });
   } catch (e) { toast(tr("Install failed: {error}", { error: trErr(e.message) }), { error: true }); }
   renderThemes();
 }
@@ -1061,6 +1112,7 @@ function readmeSection(text, base) {
   return h("div", {}, h("div", { class: "section-title" }, tr("About this theme")), body, toggle);
 }
 
+// only https links and pictures make it through, relative ones point at the repo
 function mdUrl(u, base) {
   if (!u) return null;
   u = String(u).trim();
@@ -1297,6 +1349,13 @@ async function renderSettings() {
         })()),
         h("div", { class: "row" }, h("div", { class: "label" }, h("small", {},
           tr("Games you add through Steam's own \"Add a Non-Steam Game\" use Steam's setting instead: Steam > Settings > Compatibility. To change one game, open it in the Library."))))),
+      h("div", { class: "set-card" }, h("h2", {}, tr("Themes")),
+        row(tr("Theme engines"), tr("Millennium themes the normal Steam window. CSS Loader, a Decky Loader plugin, themes Big Picture and the Steam Deck's Game Mode."), (() => {
+          const sel = h("select", {}, ...[["auto", "Automatic (Decky when it is installed or on a Steam Deck)"], ["millennium", "Millennium only"],
+            ["decky", "Decky Loader (CSS Loader) only"], ["both", "Both"]].map(([v, label]) => h("option", { value: v, selected: (s.theme_engine || "auto") === v }, tr(label))));
+          sel.addEventListener("change", () => { s.theme_engine = sel.value; save(); });
+          return sel;
+        })())),
       h("div", { class: "set-card" }, h("h2", {}, tr("Appearance")),
         row(tr("Panel language"), tr("The language of this window."), panelLanguageSelect(s)),
         row(tr("Follow the Steam theme"), tr("Use the colours of the active Millennium theme in this window."),
@@ -1310,6 +1369,7 @@ async function renderSettings() {
         row(tr("Steam folder"), null, h("span", { class: "mono" }, st.steam_root || tr("not found"))),
         row(tr("Steam accounts"), null, h("span", { class: "mono" }, st.accounts.join(", ") || tr("none with non-Steam games"))),
         row(tr("Millennium"), null, h("span", { class: "mono" }, st.millennium.installed ? tr("installed") : tr("not installed"))),
+        row(tr("Decky Loader"), null, h("span", { class: "mono" }, (st.deck || {}).decky ? tr("installed") : tr("not installed"))),
         row(tr("App data and log"), null, h("span", { class: "mono" }, st.data_dir)))));
 }
 
@@ -1386,4 +1446,4 @@ async function renderActivity() {
   route();
   checkUpdate();
 })();
-setInterval(refreshStatus, 30000);
+setInterval(refreshStatus, 30000);  // also tells the server the tab is still open, it quits when nobody is

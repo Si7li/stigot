@@ -1,4 +1,4 @@
-import hashlib, json, os, shlex, shutil, subprocess
+import hashlib, json, os, platform, shlex, shutil, subprocess
 
 import stigot as core
 import stigot_deck as deck
@@ -7,6 +7,8 @@ import stigot_themes as themes
 MILLENNIUM_SCRIPT = "https://steambrew.app/install.sh"
 MILLENNIUM_WIN = ("SteamClientHomebrew/Installer", "MillenniumInstaller-Windows.exe")
 DECKY = ("SteamDeckHomebrew/decky-installer", "user_install_script.sh")
+DECKY_WIN = "SteamDeckHomebrew/decky-loader"
+DECKY_LNK = "Decky Loader.lnk"
 INSTALLERS = os.path.join(core.DATA_DIR, "installers")
 
 TERMINALS = [("xdg-terminal-exec", []), ("kitty", []), ("alacritty", ["-e"]), ("foot", []), ("ghostty", ["-e"]),
@@ -24,7 +26,7 @@ def _release_asset(repo, name):
     raise RuntimeError(f"could not find {name} in the latest release of {repo}")
 
 
-def _download_verified(repo, name):
+def _download_verified(repo, name, dest=None):
     url, sha = _release_asset(repo, name)
     if not url or not url.startswith("https://github.com/"):
         raise RuntimeError(f"unexpected download address for {name}")
@@ -33,10 +35,11 @@ def _download_verified(repo, name):
     data = core.get(url, 100)
     if not data:
         raise RuntimeError(f"could not download {name}")
+    # we never run anything we can't check
     if hashlib.sha256(data).hexdigest() != sha:
         raise RuntimeError(f"{name} does not match its published checksum, so it was not run")
-    os.makedirs(INSTALLERS, exist_ok=True)
-    path = os.path.join(INSTALLERS, name)
+    path = dest or os.path.join(INSTALLERS, name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as f:
         f.write(data)
     return path
@@ -100,10 +103,12 @@ def _millennium_command():
 
 
 def decky_status():
-    if core.WINDOWS:
-        return {"possible": False, "reason": "windows"}
     if deck.info()["decky"]:
         return {"possible": False, "reason": "installed"}
+    if core.WINDOWS:
+        if not core.steam_root():
+            return {"possible": False, "reason": "steam"}
+        return {"possible": True, "how": "windows"}
     missing = [x for x in ("zenity", "curl", "jq") if not shutil.which(x)]
     if missing:
         return {"possible": False, "reason": "missing", "missing": missing}
@@ -140,10 +145,58 @@ def install_decky():
         if st["reason"] == "missing":
             raise RuntimeError("Decky's installer needs these programs: " + ", ".join(st["missing"]))
         raise RuntimeError("Decky Loader is already installed." if st["reason"] == "installed"
-                           else "Decky Loader is for Linux and the Steam Deck.")
+                           else "Steam was not found on this PC.")
+    if core.WINDOWS:
+        return _install_decky_windows()
     deck.check_not_game_mode()
     path = _download_verified(*DECKY)
     subprocess.Popen(["bash", path], start_new_session=True,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     core.log("Decky Loader installer started")
     return {"started": True}
+
+
+def _decky_windows_build():
+    arm = platform.machine().upper() in ("ARM64", "AARCH64")
+    return "PluginLoader-win-arm64-noconsole.exe" if arm else "PluginLoader-win-noconsole.exe"
+
+
+def add_cef_flag():
+    # decky talks to steam over its debug port, and steam only opens it when this empty file exists
+    root = core.steam_root()
+    if not root:
+        raise RuntimeError("Steam was not found on this PC.")
+    try:
+        open(os.path.join(root, deck.CEF_FLAG), "a").close()
+    except OSError:
+        raise RuntimeError("Could not write to the Steam folder. Create an empty file named "
+                           f"{deck.CEF_FLAG} in {root} yourself, then restart Steam.")
+    core.log("added " + deck.CEF_FLAG + " to the Steam folder")
+    return {"ok": True}
+
+
+def _start_decky(exe):
+    services = os.path.dirname(exe)
+    ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:STIGOT_LNK);"
+          "$s.TargetPath=$env:STIGOT_EXE;$s.WorkingDirectory=$env:STIGOT_DIR;$s.Save()")
+    env = dict(os.environ, STIGOT_LNK=os.path.join(core.startup_dir(), DECKY_LNK), STIGOT_EXE=exe, STIGOT_DIR=services)
+    subprocess.run(["powershell", "-NoProfile", "-Command", ps], env=env, creationflags=0x08000000)
+    subprocess.Popen([exe], cwd=services, creationflags=0x00000008 | 0x00000200)
+
+
+def _install_decky_windows():
+    # same steps people follow by hand: the official build in ~/homebrew/services, the steam flag,
+    # and a startup shortcut, since nothing else starts decky on windows
+    add_cef_flag()
+    exe = os.path.join(deck.decky_home(), "services", deck.LOADER_EXES[0])
+    _download_verified(DECKY_WIN, _decky_windows_build(), exe)
+    _start_decky(exe)
+    core.log("Decky Loader installed and started")
+    return {"started": True, "how": "windows"}
+
+
+def open_developer_settings():
+    if not core.WINDOWS:
+        raise RuntimeError("Developer Mode is a Windows setting.")
+    os.startfile("ms-settings:developers")
+    return {"ok": True}

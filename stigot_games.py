@@ -375,6 +375,7 @@ def _shortcut_entries(vdf_path):
 
 
 def shortcut_id(exe_field, name):
+    # same id steam would make for it, so the artwork file names line up
     return zlib.crc32((exe_field + name).encode("utf-8")) | 0x80000000
 
 
@@ -437,6 +438,7 @@ def _set_compat(changes):
     tmp = p + ".tmp"
     with open(tmp, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
         f.write(new)
+    # temp file then rename, so a crash never leaves steam with half a file
     os.replace(tmp, p)
     return True
 
@@ -445,6 +447,7 @@ STEAM_STUCK = "Steam did not close. Quit it from its menu (Steam > Exit), wait u
 
 
 def _steam_closed(work):
+    # steam rewrites shortcuts.vdf when it quits, so it has to be closed before we touch it
     was_running = stigot_themes.steam_running()
     if was_running:
         deck.check_not_game_mode()

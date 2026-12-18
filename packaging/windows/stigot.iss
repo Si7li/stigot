@@ -83,6 +83,7 @@ Filename: "{#PyW}"; Parameters: "-I ""{app}\app\stigot_ui.py"""; WorkingDir: "{a
 Type: filesandordirs; Name: "{app}"
 
 [Code]
+{ our own python has to be stopped first, or windows can't replace its files }
 function VarText(V: Variant): String;
 begin
   if VarIsNull(V) or VarIsEmpty(V) then
