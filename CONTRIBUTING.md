@@ -30,6 +30,76 @@ All control panel texts live in `web/i18n.js`, one row per text:
 - Anything that edits Steam's files must make a backup first and must not restart Steam
   in Game Mode on a Steam Deck.
 
+## How it works
+
+| | Linux | Windows |
+|---|---|---|
+| Artwork trigger | systemd path unit: the script only runs when Steam saves `shortcuts.vdf` (or a new Steam account appears), nothing stays in the background | small background process started at login, checks the file every 3 seconds |
+| Notification | `notify-send` | Windows toast |
+| Settings and log | `~/.cache/stigot/` | `%LOCALAPPDATA%\stigot\` |
+| Millennium config | `~/.config/millennium/config.json` | `<Steam>\millennium\config\config.json` |
+
+**Matching:** the game name comes from the shortcut name or its folder (tags such as
+`-SteamRIP` or `[Repack]` are stripped and folders like `bin` or `x64` are skipped), then
+it is looked up with the Steam store search.
+
+**Adding games:** Steam rewrites `shortcuts.vdf` and `config.vdf` when it exits, so the
+panel downloads the artwork first, then closes Steam, adds the games to `shortcuts.vdf`
+(keeping every existing entry byte for byte; a backup is saved as
+`shortcuts.vdf.stigot.bak`), adds the Proton choice to `CompatToolMapping` in
+`config.vdf`, and starts Steam again. Renaming, removing games and changing Proton work
+the same way. In Game Mode on a Steam Deck the panel refuses, because restarting Steam
+there would end the session.
+
+**Themes:** the library is the official
+[Millennium ThemeDatabase](https://github.com/SteamClientHomebrew/ThemeDatabase). Installing
+a theme downloads its GitHub repository into `<Steam>/millennium/themes/`. Applying one sets
+`themes.activeTheme` in Millennium's config and restarts Steam, because Millennium reads
+its config at startup.
+
+**Community themes:** Millennium themes found on GitHub (by topic and keyword search, plus a
+short built-in list of known themes that are not tagged), sorted by stars and marked **Not
+reviewed**. Empty templates, forks and archived repositories are left out. The list is
+cached for 12 hours. Without a GitHub login the search is limited to 10 requests a minute;
+set `GITHUB_TOKEN` to raise that.
+
+**Decky on Windows:** the install button downloads Decky's official Windows build into
+`%USERPROFILE%\homebrew\services`, checks it against its published checksum, starts it at
+login, and creates the empty `.cef-enable-remote-debugging` file in the Steam folder.
+CSS Loader also needs Windows **Developer Mode** to link its themes into Steam; the Themes
+tab says when it is off.
+
+**Control panel security:** the server listens on `127.0.0.1` only, rejects requests with a
+foreign `Host` header, and requires a random per-session token on every API call, so other
+websites cannot use it. It stops by itself 10 minutes after you close the tab.
+
+## Command line
+
+```sh
+python3 stigot.py                  # fetch art for shortcuts that have none, once
+python3 stigot.py --watch          # keep running and react to changes
+python3 stigot.py --dry-run --all  # show what every shortcut would match, change nothing
+python3 stigot_ui.py               # open the control panel
+```
+
+The zip also installs on Windows if you already have Python: `windows\install.bat`
+(uninstall with `windows\uninstall.bat`). On Linux, uninstall with `bash linux/uninstall.sh`.
+
+## Project layout
+
+```
+stigot.py          artwork: Steam paths, shortcut parsing, matching, downloading, watcher
+stigot_themes.py   Millennium themes and Steam restart
+stigot_games.py    add, remove and manage games (shortcuts.vdf, Proton, start page)
+stigot_deck.py     Steam Deck and Decky: Game Mode check, SD card folders, CSS Loader themes
+stigot_setup.py    one-click installs of Millennium and Decky Loader, with their official installers
+stigot_ui.py       local web server for the control panel
+web/               control panel (plain HTML, CSS and JavaScript, no build step)
+linux/  windows/   installers for the zip
+packaging/         AUR package and Windows setup (Stigot-Setup.exe)
+assets/            logos (logos/: the originals) and screenshots shown in the README
+```
+
 ## Releases (maintainers)
 
 1. Set the new number in `stigot.py` (`VERSION = "1.1.0"`), commit and push.
