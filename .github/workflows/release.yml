@@ -1,5 +1,3 @@
-# Builds stigot.zip and publishes a GitHub release whenever a version tag is pushed:
-#   git tag v1.0.0 && git push origin v1.0.0
 name: Release
 
 on:
@@ -15,7 +13,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # the panel compares this number with the latest release to show "Update available"
       - name: Check the version number
         run: |
           v=$(sed -n 's/^VERSION = "\(.*\)".*/\1/p' stigot.py)
@@ -24,8 +21,6 @@ jobs:
             exit 1
           fi
 
-      # git archive keeps the installers executable and skips files marked
-      # export-ignore in .gitattributes (this workflow, for example)
       - name: Build stigot.zip
         run: git archive --format=zip --prefix=stigot/ -o stigot.zip HEAD
 
@@ -34,7 +29,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" stigot.zip --title "Stigot $GITHUB_REF_NAME" --generate-notes
 
-  # Stigot-Setup.exe for Windows, added to the release (see windows-setup.yml)
   windows:
     needs: release
     uses: ./.github/workflows/windows-setup.yml

@@ -1,13 +1,3 @@
-"""Millennium theme management and Steam process control for Stigot.
-
-Millennium (https://steambrew.app) is the mod loader that actually injects themes into
-Steam. This module only manages its files:
-  themes:  <Steam>/millennium/themes/<folder>/skin.json
-  config:  Linux   $XDG_CONFIG_HOME/millennium/config.json
-           Windows <Steam>/millennium/config/config.json
-  active theme = config["themes"]["activeTheme"] (folder name, or "default")
-Millennium reads its config when Steam starts, so changing the theme restarts Steam.
-"""
 import concurrent.futures, io, json, os, re, shutil, subprocess, tempfile, time, urllib.error, urllib.parse, urllib.request, zipfile
 from collections import Counter
 
@@ -19,8 +9,6 @@ GALLERY_CACHE = os.path.join(core.DATA_DIR, "gallery.json")
 GALLERY_TTL = 12 * 3600
 SAFE_NAME = re.compile(r"^[A-Za-z0-9_.\-]{1,100}$")
 
-
-# ---------------------------------------------------------------- paths
 
 def millennium():
     root = core.steam_root()
@@ -59,21 +47,17 @@ def active_theme():
     return (_read_config().get("themes") or {}).get("activeTheme") or "default"
 
 
-# ---------------------------------------------------------------- skin.json helpers
-
 def _load_json(text):
-    text = text.lstrip("\ufeff")  # byte-order mark from Windows editors
+    text = text.lstrip("\ufeff")
     try:
         return json.loads(text)
     except Exception:
-        # some skin.json files carry // comments or trailing commas
         text = re.sub(r"^\s*//.*$", "", text, flags=re.M)
         text = re.sub(r",(\s*[}\]])", r"\1", text)
         return json.loads(text)
 
 
 def _has_scripts(skin):
-    """True if the theme ships JavaScript that runs inside Steam."""
     blob = json.dumps(skin)
     return '"TargetJs"' in blob or bool(re.search(r'\.js"', blob))
 
@@ -93,9 +77,7 @@ def _summary(skin):
     }
 
 
-# ---------------------------------------------------------------- installed themes
-
-SOURCE_FILE = ".stigot-source.json"   # written next to an installed theme: its GitHub repository
+SOURCE_FILE = ".stigot-source.json"
 
 
 def installed_themes():
@@ -140,7 +122,7 @@ def install(owner, repo):
         raise RuntimeError("download failed")
     os.makedirs(d, exist_ok=True)
     folder = repo
-    try:  # a different theme with the same repo name is already installed: keep both
+    try:
         old = _load_json(open(os.path.join(d, repo, "skin.json"), encoding="utf-8").read())
         old_owner = (old.get("github") or {}).get("owner")
         if old_owner and old_owner.lower() != owner.lower():
@@ -153,7 +135,7 @@ def install(owner, repo):
             root = os.path.realpath(tmp)
             for m in z.infolist():
                 target = os.path.realpath(os.path.join(tmp, m.filename))
-                if not target.startswith(root + os.sep):   # zip-slip guard
+                if not target.startswith(root + os.sep):
                     raise RuntimeError("unsafe archive")
             z.extractall(tmp)
         tops = [x for x in os.listdir(tmp) if os.path.isdir(os.path.join(tmp, x))]
@@ -176,8 +158,6 @@ def uninstall(folder):
         shutil.rmtree(p)
         core.log(f"theme removed: {folder}")
 
-
-# ---------------------------------------------------------------- gallery (ThemeDatabase)
 
 def gallery(refresh=False):
     if not refresh:
@@ -212,15 +192,12 @@ def gallery(refresh=False):
     return themes
 
 
-# ---------------------------------------------------------------- live details of one theme
-
-_DETAILS = {}            # (owner, repo) -> (time, details)
+_DETAILS = {}
 DETAILS_TTL = 3600
 README_NAMES = ("README.md", "readme.md", "Readme.md", "README.MD", "README.markdown", "README")
 
 
 def _options(skin):
-    """The theme's own settings (skin.json "Conditions"), as the user sees them in Millennium."""
     out = []
     for name, c in list((skin or {}).get("Conditions", {}).items())[:40]:
         if not isinstance(c, dict):
@@ -233,9 +210,6 @@ def _options(skin):
 
 
 def details(owner, repo):
-    """Everything the theme page shows, fetched live from the theme's GitHub repository: its stars,
-    last update and license (GitHub API), its README and its current skin.json (raw files, which
-    have no rate limit). Kept for an hour."""
     if not (SAFE_NAME.match(owner or "") and SAFE_NAME.match(repo or "")):
         raise ValueError("invalid repository")
     key = (owner.lower(), repo.lower())
@@ -266,7 +240,7 @@ def details(owner, repo):
     home = info.get("homepage") or ""
     out = {
         "owner": owner, "repo": repo, "url": f"https://github.com/{owner}/{repo}", "raw_base": base,
-        "live": bool(info),   # False: GitHub's API did not answer (rate limit), stats are missing
+        "live": bool(info),
         "stars": info.get("stargazers_count"), "forks": info.get("forks_count"),
         "issues": info.get("open_issues_count"), "updated": (info.get("pushed_at") or "")[:10],
         "created": (info.get("created_at") or "")[:10],
@@ -280,14 +254,9 @@ def details(owner, repo):
     return out
 
 
-# ---------------------------------------------------------------- community themes (GitHub, not reviewed)
-
 COMMUNITY_CACHE = os.path.join(core.DATA_DIR, "community.json")
-# GitHub searches that turn up Millennium themes. Unauthenticated search allows 10 requests a minute,
-# so keep this list short. Set GITHUB_TOKEN to raise the limit.
 COMMUNITY_QUERIES = ["topic:millennium-theme", "topic:steam-theme", "topic:millennium", "topic:steam-skin",
                      "millennium steam theme"]
-# Good themes that are not tagged on GitHub, so search alone would miss them.
 COMMUNITY_SEED = ["Jonius7/SteamUI-OldGlory", "ejalxndr/simply-dark", "Hexality/Fluenty", "YCZ01111/steam-GBC",
                   "midiidev/steam-lefthand-window-buttons", "tthuna/SSmoothie", "piasek231/bl0b",
                   "BitTheCat/bitthecat-steam-theme", "keiko233/elaina-steam-theme", "Say1ddd/kei-theme-source",
@@ -297,8 +266,6 @@ _THEME_KEYS = ("Patches", "Steam-WebKit", "UseDefaultPatches", "RootColors")
 
 
 def _gh_api(path, wait=True):
-    """GET a GitHub API path. Waits once (up to a minute) if the rate limit is hit, unless wait
-    is False (someone is looking at the screen): then it gives up at once."""
     headers = dict(core.UA, Accept="application/vnd.github+json")
     tok = os.environ.get("GITHUB_TOKEN")
     if tok:
@@ -321,7 +288,6 @@ def _gh_api(path, wait=True):
 
 
 def _gh_search(q, pages=2):
-    """Repositories matching q. None if GitHub did not answer."""
     out = []
     for page in range(1, pages + 1):
         d = _gh_api("/search/repositories?" + urllib.parse.urlencode({"q": q, "per_page": 100, "page": page}))
@@ -335,7 +301,6 @@ def _gh_search(q, pages=2):
 
 
 def _is_theme(skin):
-    """A real Millennium theme, not an empty template or some other app's skin file."""
     if not isinstance(skin, dict) or not any(k in skin for k in _THEME_KEYS):
         return False
     return not (skin.get("name") == "Theme-Template" or skin.get("description") == "An example template theme.")
@@ -353,7 +318,6 @@ def _fetch_skin(owner, repo):
 
 
 def parse_repo(text):
-    """'https://github.com/owner/repo/...' or 'owner/repo' -> (owner, repo)."""
     text = (text or "").strip()
     if re.fullmatch(r"[^/:\s]+/[^/:\s]+", text):
         parts = text.split("/")
@@ -377,7 +341,6 @@ def _official_repos():
 
 
 def inspect(text):
-    """Look at a theme repo before installing it."""
     owner, repo = parse_repo(text)
     skin = _fetch_skin(owner, repo)
     if not skin:
@@ -389,7 +352,6 @@ def inspect(text):
 
 
 def community(refresh=False):
-    """Millennium themes on GitHub that are not in the official store. Cached for 12 hours."""
     cached = None
     try:
         cached = json.load(open(COMMUNITY_CACHE, encoding="utf-8"))
@@ -407,7 +369,7 @@ def community(refresh=False):
         for r in res or []:
             repos.setdefault(r["full_name"].lower(), r)
     if not repos:
-        if cached:  # offline or rate limited: keep showing the last list
+        if cached:
             return cached["themes"]
         raise RuntimeError("GitHub did not answer. Try again in a minute.")
 
@@ -434,14 +396,11 @@ def community(refresh=False):
     found.sort(key=lambda t: (-t["stars"], -int(t["updated"].replace("-", "") or 0)))
     os.makedirs(core.DATA_DIR, exist_ok=True)
     if not complete and cached and len(cached["themes"]) > len(found):
-        return cached["themes"]  # partial answer: keep the fuller list we already had
-    # a partial list is cached for 10 minutes only, so the next visit tries again
+        return cached["themes"]
     stamp = time.time() if complete else time.time() - GALLERY_TTL + 600
     json.dump({"time": stamp, "themes": found}, open(COMMUNITY_CACHE, "w", encoding="utf-8"))
     return found
 
-
-# ---------------------------------------------------------------- theme colors (for the UI)
 
 _COLOR = re.compile(r"#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)")
 
@@ -478,7 +437,6 @@ def _hex(c):
 
 
 def theme_colors():
-    """Best-effort palette {bg, panel, text, accent} of the active Millennium theme, or None."""
     folder = active_theme()
     if folder == "default":
         return None
@@ -494,7 +452,6 @@ def theme_colors():
         css = open(os.path.join(path, rc), encoding="utf-8", errors="replace").read()
         for name, val in re.findall(r"(--[\w-]+)\s*:\s*([^;]+);", css):
             variables[name] = val.strip()
-    # user colour overrides saved by Millennium
     overrides = ((_read_config().get("themes") or {}).get("themeColors") or {}).get(folder) or {}
     for k, v in overrides.items():
         if isinstance(v, str):
@@ -520,7 +477,6 @@ def theme_colors():
     pick(r"(accent|primary|highlight|brand|focus|link|active)", "accent", lambda cs: max(cs, key=_sat))
 
     if len(pal) < 4:
-        # fall back to colour statistics over the theme's CSS files
         counts = Counter()
         n = 0
         for dirpath, _, files in os.walk(path):
@@ -546,8 +502,6 @@ def theme_colors():
     return pal or None
 
 
-# ---------------------------------------------------------------- Steam process control
-
 def _steam_exe():
     root = core.steam_root()
     if core.WINDOWS:
@@ -566,7 +520,7 @@ def steam_running():
 
 def _popen_detached(args):
     if core.WINDOWS:
-        return subprocess.Popen(args, creationflags=0x00000008 | 0x00000200)  # DETACHED | NEW_GROUP
+        return subprocess.Popen(args, creationflags=0x00000008 | 0x00000200)
     return subprocess.Popen(args, start_new_session=True, stdin=subprocess.DEVNULL,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -579,7 +533,7 @@ def stop_steam(timeout=40):
     while time.time() < end:
         time.sleep(1)
         if not steam_running():
-            time.sleep(2)  # let it finish writing files
+            time.sleep(2)
             return True
     return False
 
@@ -596,7 +550,6 @@ def start_steam(attempts=3, wait=30):
 
 
 def apply_theme(folder):
-    """Switch Millennium's active theme ("default" for none) and restart Steam."""
     if folder != "default":
         if not os.path.isfile(os.path.join(_theme_path(folder), "skin.json")):
             raise RuntimeError("theme is not installed")

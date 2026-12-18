@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Stigot control panel: a local web UI that opens in your browser.
-
-  python3 stigot_ui.py            start (or reopen) the UI
-  python3 stigot_ui.py --no-browser
-
-Security: listens on 127.0.0.1 only, checks the Host header (blocks DNS rebinding) and
-requires a random per-run token on every API call (blocks other websites from using it).
-"""
 import json, os, re, secrets, shutil, subprocess, sys, threading, time, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -14,19 +6,17 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import stigot as core  # noqa: E402
-import stigot_themes as themes  # noqa: E402
-import stigot_games as games  # noqa: E402
-import stigot_deck as deck  # noqa: E402
-import stigot_setup as setup  # noqa: E402
+import stigot as core
+import stigot_themes as themes
+import stigot_games as games
+import stigot_deck as deck
+import stigot_setup as setup
 
 WEB = os.path.join(HERE, "web")
 PORT = 27420
 TOKEN = secrets.token_urlsafe(24)
-IDLE_EXIT = 600            # seconds without any request (the open page polls every 30 s)
+IDLE_EXIT = 600
 LAST_SEEN = [time.time()]
-# fixed types: on Windows, Python reads file types from the registry, where .js is often
-# "text/plain", which the browser then refuses to run (we send X-Content-Type-Options: nosniff)
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
         ".jpg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon"}
@@ -34,8 +24,6 @@ mime = lambda p: MIME.get(os.path.splitext(p)[1].lower(), "application/octet-str
 ART_NAME = re.compile(r"^\d+(p|_hero|_logo|_icon)?\.(jpg|png|webp|ico)$")
 STARTUP_LNK = "Stigot.lnk"
 
-
-# ---------------------------------------------------------------- automation (watcher) control
 
 def _startup_dir():
     return os.path.join(os.environ.get("APPDATA", ""), r"Microsoft\Windows\Start Menu\Programs\Startup")
@@ -81,15 +69,13 @@ def set_watcher(enabled):
             subprocess.run(["powershell", "-NoProfile", "-Command", ps], creationflags=0x08000000)
         return watcher_status()
     if enabled:
-        core.sync_units()   # writes the units if they are missing (AUR package, or removed by hand)
+        core.sync_units()
     subprocess.run(["systemctl", "--user", "enable" if enabled else "disable", "--now", "stigot.path"],
                    capture_output=True)
     return watcher_status()
 
 
 def first_run_setup():
-    """A system package (AUR) cannot set up a user's systemd units, so the panel does it the first
-    time it runs, as linux/install.sh does. Turning it off later in Settings keeps it off."""
     if core.WINDOWS or install_kind() != "aur" or not shutil.which("systemctl"):
         return
     if os.path.exists(os.path.join(core.UNIT_DIR, "stigot.path")):
@@ -100,8 +86,6 @@ def first_run_setup():
     except Exception as e:
         core.log(f"could not set up automatic artwork: {e!r}")
 
-
-# ---------------------------------------------------------------- API
 
 def api_status():
     m = themes.millennium()
@@ -191,8 +175,6 @@ def api_settings_save(body):
 
 
 def install_kind():
-    """How this copy was installed: "aur" (pacman package), "setup" (Windows Stigot-Setup.exe) or
-    "zip" (the installer scripts). Packages write install-kind.txt next to the scripts."""
     try:
         kind = open(os.path.join(HERE, "install-kind.txt"), encoding="utf-8").read().strip()
     except OSError:
@@ -209,7 +191,6 @@ _UPDATE_FAILED = [0.0]
 
 
 def api_update(refresh=False):
-    """The latest release on GitHub, asked at most once a day (the answer is cached)."""
     out = {"current": core.VERSION, "latest": None, "newer": False, "install": install_kind(),
            "url": f"https://github.com/{core.REPO}/releases/latest",
            "enabled": bool(core.load_settings().get("check_updates", True))}
@@ -222,7 +203,7 @@ def api_update(refresh=False):
     except Exception:
         cache = None
     if cache is None and not refresh and time.time() - _UPDATE_FAILED[0] < 3600:
-        return out   # GitHub did not answer a moment ago; do not ask on every page load
+        return out
     if cache is None:
         try:
             rel = json.loads(core.get(f"https://api.github.com/repos/{core.REPO}/releases/latest", 1) or b"{}")
@@ -346,7 +327,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, fn(q))
             except Exception as e:
                 return self._send(500, {"error": str(e)})
-        # static files
         name = "index.html" if u.path in ("/", "") else u.path.lstrip("/")
         if not re.fullmatch(r"[\w.\-]+", name):
             return self._send(404, b"not found", "text/plain")

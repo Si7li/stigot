@@ -1,12 +1,3 @@
-"""Steam Deck support for Stigot: detection, Game Mode check, and Deck themes.
-
-Deck themes are CSS Loader themes from deckthemes.com. CSS Loader is a Decky Loader plugin
-that themes Steam's Game Mode interface. This module only manages its files, the same way
-CSS Loader itself does:
-  themes:  $DECKY_HOME/themes/<folder>/theme.json      (DECKY_HOME defaults to ~/homebrew)
-  state:   <folder>/config_USER.json  (written by CSS Loader, kept on update)
-Turning a theme on and setting its options is left to CSS Loader, in Game Mode.
-"""
 import glob, io, json, os, re, shutil, subprocess, tempfile, time, zipfile
 
 import stigot as core
@@ -14,13 +5,11 @@ import stigot as core
 API = "https://api.deckthemes.com/"
 LIST_CACHE = os.path.join(core.DATA_DIR, "deckthemes.json")
 LIST_TTL = 12 * 3600
-MAX_MANIFEST = 9          # newest theme format the current CSS Loader understands
+MAX_MANIFEST = 9
 THEME_ID = re.compile(r"^[0-9a-fA-F-]{36}$")
-SOURCE_FILE = ".stigot-source.json"   # written next to an installed theme: its deckthemes.com id
+SOURCE_FILE = ".stigot-source.json"
 UA = {"User-Agent": "stigot"}
 
-
-# ---------------------------------------------------------------- detection
 
 def decky_home():
     return os.environ.get("DECKY_HOME") or os.path.expanduser("~/homebrew")
@@ -39,7 +28,6 @@ def steamos():
 
 
 def steam_deck():
-    """True on Valve's Steam Deck hardware (LCD is Jupiter, OLED is Galileo)."""
     return _read("/sys/class/dmi/id/board_vendor").lower() == "valve" and \
         _read("/sys/class/dmi/id/product_name") in ("Jupiter", "Galileo")
 
@@ -55,11 +43,6 @@ def css_loader_installed():
 
 
 def game_mode():
-    """True while Steam runs in Game Mode (the gamescope session of SteamOS and similar).
-
-    Restarting Steam there ends the session, so the panel refuses to. A gamescope started
-    for a single game on a normal desktop has neither the session script nor -e/--steam.
-    """
     if core.WINDOWS:
         return False
     if os.environ.get("XDG_CURRENT_DESKTOP", "").lower() == "gamescope":
@@ -78,7 +61,6 @@ def check_not_game_mode():
 
 
 def removable_game_folders():
-    """'Games' folders at the top of SD cards and other mounted drives."""
     if core.WINDOWS:
         return []
     found = set()
@@ -101,8 +83,6 @@ def info():
             "css_loader": decky and css_loader_installed(), "game_mode": game_mode(),
             "themes_dir": themes_dir()}
 
-
-# ---------------------------------------------------------------- installed Deck themes
 
 def themes_dir():
     return os.path.join(decky_home(), "themes")
@@ -152,8 +132,6 @@ def uninstall(folder):
     core.log(f"deck theme removed: {folder}")
 
 
-# ---------------------------------------------------------------- deckthemes.com
-
 def _api(path):
     import urllib.request
     req = urllib.request.Request(API + path, headers=UA)
@@ -162,7 +140,7 @@ def _api(path):
 
 def _author(t):
     a = t.get("specifiedAuthor") or (t.get("author") or {}).get("username") or ""
-    return re.sub(r"#\d{4}$", "", str(a))  # drop old Discord tags
+    return re.sub(r"#\d{4}$", "", str(a))
 
 
 def _entry(t):
@@ -188,7 +166,7 @@ def gallery(refresh=False):
     try:
         data = _api("themes?page=1&perPage=1000&filters=CSS&order=Most%20Downloaded")
     except Exception as e:
-        try:  # offline: an old list is better than none
+        try:
             return json.load(open(LIST_CACHE, encoding="utf-8"))
         except (OSError, ValueError):
             raise RuntimeError(f"could not reach deckthemes.com ({e})")
@@ -200,10 +178,6 @@ def gallery(refresh=False):
 
 
 def install(theme_id, _depth=0):
-    """Download a deckthemes.com theme into CSS Loader's folder, like CSS Loader does.
-
-    Returns the names installed (the theme, then any themes it depends on).
-    """
     if not isinstance(theme_id, str) or not THEME_ID.match(theme_id):
         raise ValueError("invalid theme id")
     t = _api("themes/" + theme_id)
@@ -216,13 +190,12 @@ def install(theme_id, _depth=0):
         raise RuntimeError("download failed")
     base = themes_dir()
     os.makedirs(base, exist_ok=True)
-    # work next to the themes folder, not in it, so CSS Loader never sees a half-written theme
     with tempfile.TemporaryDirectory(dir=decky_home(), prefix=".stigot-") as tmp:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             root = os.path.realpath(tmp)
             for m in z.infolist():
                 target = os.path.realpath(os.path.join(tmp, m.filename))
-                if not target.startswith(root + os.sep):   # zip-slip guard
+                if not target.startswith(root + os.sep):
                     raise RuntimeError("unsafe archive")
             z.extractall(tmp)
         tops = [x for x in os.listdir(tmp) if os.path.isdir(os.path.join(tmp, x))]
@@ -233,7 +206,7 @@ def install(theme_id, _depth=0):
         new = os.path.join(tmp, folder)
         with open(os.path.join(new, SOURCE_FILE), "w", encoding="utf-8") as f:
             json.dump({"id": theme_id}, f)
-        if os.path.isdir(dest):   # update: keep the on/off state and options CSS Loader saved
+        if os.path.isdir(dest):
             for cfg in ("config_USER.json", "config_ROOT.json"):
                 if os.path.isfile(os.path.join(dest, cfg)):
                     shutil.copy2(os.path.join(dest, cfg), os.path.join(new, cfg))
@@ -250,14 +223,11 @@ def install(theme_id, _depth=0):
     return done
 
 
-# ---------------------------------------------------------------- live details of one theme
-
-_DETAILS = {}            # theme id -> (time, store page data)
+_DETAILS = {}
 DETAILS_TTL = 3600
 
 
 def _options(theme):
-    """A theme's own settings (theme.json "patches"), as CSS Loader shows them."""
     out = []
     for name, p in list(((theme or {}).get("patches") or {}).items())[:40]:
         if not isinstance(p, dict):
@@ -270,9 +240,6 @@ def _options(theme):
 
 
 def details(theme_id=None, folder=None):
-    """The theme's page: its deckthemes.com entry fetched live (full description, every screenshot,
-    stars, downloads, dates, dependencies, source), and for an installed theme its options, read
-    from its own theme.json. Store data is kept for an hour."""
     out = {"live": False, "options": [], "installed_version": None}
     if folder:
         p = _folder_path(folder)

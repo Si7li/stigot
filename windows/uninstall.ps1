@@ -1,4 +1,3 @@
-# Stigot uninstaller for Windows. Artwork and themes already installed stay in Steam.
 $dest = Join-Path $env:LOCALAPPDATA 'stigot'
 
 Get-CimInstance Win32_Process -Filter "Name like 'python%'" |

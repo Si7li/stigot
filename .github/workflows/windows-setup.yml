@@ -1,8 +1,3 @@
-# Builds Stigot-Setup.exe: Stigot with its own Python, made with Inno Setup.
-#   - by hand: Actions tab > "Windows setup" > Run workflow. The exe is then a download at the
-#     bottom of the run's page (Artifacts), and no release is made.
-#   - by release.yml for each version tag, which adds the exe to the release.
-# Both downloads are pinned to their published SHA-256, so a changed file stops the build.
 name: Windows setup
 
 on:
@@ -33,7 +28,6 @@ jobs:
           Invoke-WebRequest "https://www.python.org/ftp/python/$env:PY_VERSION/python-$env:PY_VERSION-embed-amd64.zip" -OutFile python.zip
           if ((Get-FileHash python.zip -Algorithm SHA256).Hash -ne $env:PY_SHA256) { throw "python.zip checksum does not match" }
           Expand-Archive python.zip build\python
-          # the bundled Python only looks where its ._pth file says: add Stigot's folder
           Get-ChildItem build\python\*._pth | ForEach-Object { Add-Content $_.FullName "..\app" }
 
       - name: Get Inno Setup

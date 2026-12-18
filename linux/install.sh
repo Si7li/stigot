@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# Stigot installer for Linux.
-# - copies the app to ~/.local/share/stigot
-# - adds `stigot` (CLI) and `stigot-ui` (control panel) to ~/.local/bin
-# - adds a "Stigot" entry to your app menu
-# - installs a systemd user path unit: nothing runs in the background; systemd starts the
-#   script only when Steam saves its list of non-Steam games (new accounts are added by
-#   the script itself, so it never needs to be run again)
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,7 +9,6 @@ units="$HOME/.config/systemd/user"
 command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 1; }
 command -v systemctl >/dev/null || { echo "systemd is required" >&2; exit 1; }
 
-# app files
 mkdir -p "$app/web" "$bin" "$units" "$HOME/.local/share/applications"
 install -m644 "$repo"/stigot.py "$repo"/stigot_themes.py "$repo"/stigot_games.py "$repo"/stigot_deck.py "$repo"/stigot_setup.py "$repo"/stigot_ui.py "$app/"
 install -m644 "$repo"/web/* "$app/web/"
@@ -42,8 +34,6 @@ Terminal=false
 Categories=Game;
 EOF
 
-# automation: a systemd path unit watches every Steam account's shortcuts.vdf (also ones that
-# do not exist yet) and the userdata folder, so new accounts are picked up without reinstalling
 python3 -I "$app/stigot.py" --sync-units
 systemctl --user daemon-reload
 systemctl --user enable stigot.path >/dev/null 2>&1

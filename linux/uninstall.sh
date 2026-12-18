@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Stigot uninstaller for Linux. Artwork and themes already installed stay in Steam.
 set -uo pipefail
 
 units="$HOME/.config/systemd/user"

@@ -1,39 +1,21 @@
-"""One-click installs of the tools Stigot's themes need, each with its project's own official
-installer, so nobody has to find and download them by hand:
-
-- Millennium (Steam themes on a PC). Windows: its signed installer, MillenniumInstaller-Windows.exe,
-  downloaded from its latest GitHub release and opened (the user clicks Install in it). Linux: its
-  official install script (https://steambrew.app/install.sh), or the AUR package on Arch, run in a
-  terminal window, because it asks for the user's password with sudo.
-- Decky Loader (Game Mode themes on a Steam Deck): its official installer script, which asks for the
-  password in its own windows (zenity) and handles a Deck that has no password yet.
-
-Installers are only taken from the latest release of the project's own GitHub repository and must
-match the SHA-256 that GitHub publishes for them, or they are not run.
-"""
 import hashlib, json, os, shlex, shutil, subprocess
 
 import stigot as core
 import stigot_deck as deck
 import stigot_themes as themes
 
-MILLENNIUM_SCRIPT = "https://steambrew.app/install.sh"   # redirects to Millennium's scripts/install.sh
+MILLENNIUM_SCRIPT = "https://steambrew.app/install.sh"
 MILLENNIUM_WIN = ("SteamClientHomebrew/Installer", "MillenniumInstaller-Windows.exe")
 DECKY = ("SteamDeckHomebrew/decky-installer", "user_install_script.sh")
 INSTALLERS = os.path.join(core.DATA_DIR, "installers")
 
-# Terminal apps and how each one runs a command (the command follows these arguments).
 TERMINALS = [("xdg-terminal-exec", []), ("kitty", []), ("alacritty", ["-e"]), ("foot", []), ("ghostty", ["-e"]),
              ("wezterm", ["start", "--"]), ("konsole", ["-e"]), ("kgx", ["--"]), ("ptyxis", ["--"]),
              ("gnome-terminal", ["--"]), ("xfce4-terminal", ["-x"]), ("mate-terminal", ["-x"]),
              ("terminator", ["-x"]), ("xterm", ["-e"])]
-# real terminal apps come before gnome-terminal, which some desktops (HyDE) replace with a script
 
-
-# ---------------------------------------------------------------- helpers
 
 def _release_asset(repo, name):
-    """(download URL, SHA-256) of a file in the latest release of a GitHub repository."""
     rel = json.loads(core.get(f"https://api.github.com/repos/{repo}/releases/latest", 1) or b"{}")
     for a in rel.get("assets") or []:
         if a.get("name") == name:
@@ -43,7 +25,6 @@ def _release_asset(repo, name):
 
 
 def _download_verified(repo, name):
-    """Download a release file, check it against GitHub's checksum, and save it. Returns its path."""
     url, sha = _release_asset(repo, name)
     if not url or not url.startswith("https://github.com/"):
         raise RuntimeError(f"unexpected download address for {name}")
@@ -62,7 +43,6 @@ def _download_verified(repo, name):
 
 
 def terminal():
-    """A terminal app to run a command in, as [program, arguments...], or None."""
     pref = os.path.basename(os.environ.get("TERMINAL", "").split()[0]) if os.environ.get("TERMINAL") else ""
     for name, args in sorted(TERMINALS, key=lambda t: t[0] != pref):
         path = shutil.which(name)
@@ -72,7 +52,6 @@ def terminal():
 
 
 def _run_in_terminal(title, command, done_message):
-    """Open a terminal window that shows and runs `command`, then waits for Enter."""
     term = terminal()
     if not term:
         raise RuntimeError("no terminal app found. Run this in a terminal yourself: " + command)
@@ -95,10 +74,7 @@ def _run_in_terminal(title, command, done_message):
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-# ---------------------------------------------------------------- what can be installed here
-
 def millennium_status():
-    """Whether the Install Millennium button can work on this PC, and if not, why."""
     if themes.millennium()["installed"]:
         return {"possible": False, "reason": "installed"}
     if core.WINDOWS:
@@ -116,7 +92,6 @@ def millennium_status():
 
 
 def _millennium_command():
-    # Arch: the AUR package, which Millennium supports officially; elsewhere its install script
     if os.path.exists("/etc/arch-release"):
         for helper in ("yay", "paru"):
             if shutil.which(helper):
@@ -139,8 +114,6 @@ def status():
     return {"millennium": millennium_status(), "decky": decky_status()}
 
 
-# ---------------------------------------------------------------- installing
-
 def install_millennium():
     st = millennium_status()
     if not st["possible"]:
@@ -152,7 +125,7 @@ def install_millennium():
                             }.get(st["reason"], "Millennium cannot be installed here."))
     if core.WINDOWS:
         path = _download_verified(*MILLENNIUM_WIN)
-        os.startfile(path)   # its window opens; Windows may ask for permission first
+        os.startfile(path)
         core.log("opened the Millennium installer")
     else:
         _run_in_terminal("Installing Millennium", st["command"],
@@ -168,7 +141,7 @@ def install_decky():
             raise RuntimeError("Decky's installer needs these programs: " + ", ".join(st["missing"]))
         raise RuntimeError("Decky Loader is already installed." if st["reason"] == "installed"
                            else "Decky Loader is for Linux and the Steam Deck.")
-    deck.check_not_game_mode()   # its windows would not show in Game Mode
+    deck.check_not_game_mode()
     path = _download_verified(*DECKY)
     subprocess.Popen(["bash", path], start_new_session=True,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

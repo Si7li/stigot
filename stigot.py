@@ -1,24 +1,9 @@
 #!/usr/bin/env python3
-"""Stigot: download library artwork for non-Steam games automatically.
-
-When you add a non-Steam game in Steam, this fetches its cover, wide banner,
-hero, logo and icon from the official Steam store images. No account or API key.
-
-Usage:
-  stigot.py            check once, fetch art for shortcuts that have none
-  stigot.py --watch    keep running and check whenever Steam saves its list
-  stigot.py --dry-run --all   show what each shortcut would match, change nothing
-  stigot.py --list-files      print what the Linux path unit watches
-  stigot.py --sync-units      Linux: write the systemd units for the current Steam accounts
-                              (run by linux/install.sh, and again whenever they change)
-
-Settings live in settings.json next to the log (see DEFAULT_SETTINGS); the web UI edits them.
-"""
 import difflib, json, os, re, struct, subprocess, sys, time
 import urllib.error, urllib.parse, urllib.request
 
-VERSION = "1.2.0"          # must match the release tag (v1.2.0); the release workflow checks
-REPO = "Si7li/stigot"      # GitHub repository, for the update notice
+VERSION = "1.2.0"
+REPO = "Si7li/stigot"
 
 WINDOWS = os.name == "nt"
 DRY = "--dry-run" in sys.argv
@@ -37,12 +22,12 @@ DEFAULT_SETTINGS = {
     "art": {"cover": True, "wide": True, "hero": True, "logo": True, "icon": True},
     "notifications": True,
     "skip_installers": True,
-    "match_threshold": 0.6,       # 0..1, how close a store name must be to accept it
-    "ignore_folders": [],         # extra folder names never used as a game name
-    "game_folders": [],           # where "Add games" looks (empty: ~/Games, or C:\\Games and D:\\Games)
-    "default_proton": "",         # Proton for new games (empty: the one most of your games use)
-    "ui_language": "",            # control panel language: en, fr, ar, es, de (empty: same as Steam)
-    "check_updates": True,        # once a day, ask GitHub for the latest release
+    "match_threshold": 0.6,
+    "ignore_folders": [],
+    "game_folders": [],
+    "default_proton": "",
+    "ui_language": "",
+    "check_updates": True,
 }
 
 UA = {"User-Agent": "Mozilla/5.0"}
@@ -55,18 +40,15 @@ GENERIC_DIRS = {"bin", "bin64", "binaries", "win64", "win32", "x64", "x86", "gam
 INSTALLER = re.compile(r"^(setup|install|installer|unins\d*|uninstall|vc_?redist.*|dxsetup)\.exe$", re.I)
 TAGS = re.compile(r"(-?steamrip(\.com)?|\[.*?\]|\(.*?\)|\b(fitgirl|dodi|elamigos|gog|repack|"
                   r"goldberg|portable|v\d[\d.]*|build \d+)\b)", re.I)
-# grid file name pattern per art kind ({sid} = shortcut id)
 ART_FILES = {"cover": "{sid}p", "wide": "{sid}", "hero": "{sid}_hero", "logo": "{sid}_logo", "icon": "{sid}_icon"}
 
-
-# ---------------------------------------------------------------- utilities
 
 def log(msg):
     line = time.strftime("%Y-%m-%d %H:%M:%S ") + msg
     try:
         print(line)
     except Exception:
-        pass  # no console under pythonw
+        pass
     if not DRY:
         os.makedirs(DATA_DIR, exist_ok=True)
         with open(LOG, "a", encoding="utf-8") as f:
@@ -130,7 +112,6 @@ def steam_root():
 
 
 def user_configs():
-    """Config folders of every Steam account on this PC that has non-Steam games."""
     root = steam_root()
     if not root:
         return []
@@ -171,7 +152,7 @@ def get(url, min_size=500):
         except urllib.error.HTTPError as e:
             if e.code != 429:
                 return None
-            time.sleep(5 * (attempt + 1))  # rate limited, back off
+            time.sleep(5 * (attempt + 1))
         except Exception:
             return None
     return None
@@ -191,14 +172,12 @@ def notify(title, body):
             "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show("
             "[Windows.UI.Notifications.ToastNotification]::new($t))"
         )
-        env = dict(os.environ, STIGOT_TITLE=title, STIGOT_BODY=body)  # text passed via env, never spliced into code
+        env = dict(os.environ, STIGOT_TITLE=title, STIGOT_BODY=body)
         subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
-                       env=env, check=False, creationflags=0x08000000)  # CREATE_NO_WINDOW
+                       env=env, check=False, creationflags=0x08000000)
     else:
         subprocess.run(["notify-send", "-a", "Steam", title, body], check=False)
 
-
-# ---------------------------------------------------------------- matching
 
 def norm(s):
     return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
@@ -214,7 +193,6 @@ def candidates(sc, settings=None):
     exe = sc.get("exe", "").strip('"')
     user = norm(os.path.basename(os.path.expanduser("~")))
     parts = re.split(r"[\\/]+", exe)[:-1]
-    # drop drive letters and the account folder right after Users/ or home/
     parts = [p for i, p in enumerate(parts)
              if not re.fullmatch(r"[A-Za-z]:", p) and norm(p) != user
              and not (i > 0 and norm(parts[i - 1]) in ("users", "home"))]
@@ -232,7 +210,6 @@ def candidates(sc, settings=None):
 
 
 def store_search(term):
-    """Steam store search: list of {id, name, tiny_image}."""
     u = "https://store.steampowered.com/api/storesearch/?cc=us&l=en&term=" + urllib.parse.quote(term)
     try:
         return json.loads(get(u, 1) or b"{}").get("items", [])
@@ -256,8 +233,6 @@ def lookup(cands, threshold=None):
             break
     return best if best[0] >= threshold else (best[0], None, None)
 
-
-# ---------------------------------------------------------------- downloading
 
 _info = {}
 def info(a):
@@ -284,7 +259,6 @@ def asset(a, plain, key):
 
 
 def fetch(grid, sid, a, settings=None):
-    """Download the enabled art kinds for store app `a` into grid as shortcut `sid`."""
     art = (settings or load_settings())["art"]
     os.makedirs(grid, exist_ok=True)
     got = []
@@ -306,7 +280,6 @@ def fetch(grid, sid, a, settings=None):
 
 
 def art_files(grid, sid):
-    """Existing grid files for a shortcut, by kind."""
     out = {}
     for kind, stem in ART_FILES.items():
         for ext in ("jpg", "png", "webp", "ico"):
@@ -327,7 +300,6 @@ def has_art(grid, sid):
 
 
 def all_shortcuts():
-    """Every non-Steam shortcut of every account: list of dicts for the UI."""
     skipped = load_skipped()
     out = []
     for cfg in user_configs():
@@ -357,8 +329,6 @@ def grid_dir(account):
         return None
     return os.path.join(root, "userdata", str(account), "config", "grid")
 
-
-# ---------------------------------------------------------------- main logic
 
 def process_all():
     settings = load_settings()
@@ -399,12 +369,11 @@ def process_all():
 
 
 def single_instance():
-    """Return False if another watcher is already running."""
     if WINDOWS:
         import ctypes
         k32 = ctypes.windll.kernel32
         single_instance.handle = k32.CreateMutexW(None, False, "Local\\stigot-watcher")
-        return k32.GetLastError() != 183  # ERROR_ALREADY_EXISTS
+        return k32.GetLastError() != 183
     import fcntl
     os.makedirs(DATA_DIR, exist_ok=True)
     single_instance.handle = open(os.path.join(DATA_DIR, "watch.lock"), "w")
@@ -427,13 +396,13 @@ def watch():
             except OSError:
                 pass
         return out
-    process_all()  # catch games added while the watcher was not running
+    process_all()
     last = snapshot()
     while True:
-        time.sleep(3)  # a stat() of one small file every 3 s: effectively zero CPU
+        time.sleep(3)
         now = snapshot()
         if now != last:
-            time.sleep(2)  # let Steam finish writing
+            time.sleep(2)
             try:
                 process_all()
             except Exception as e:
@@ -445,9 +414,6 @@ UNIT_DIR = os.path.expanduser("~/.config/systemd/user")
 
 
 def watch_paths():
-    """What the Linux path unit watches. Each account's shortcuts.vdf, even before it exists
-    (systemd fires when Steam first writes it), plus the userdata folder itself, so a new
-    account, or Steam installed after Stigot, is noticed and the unit is rewritten."""
     root = steam_root()
     roots = [root] if root else [os.path.expanduser(p) for p in (
         "~/.local/share/Steam", "~/.var/app/com.valvesoftware.Steam/.local/share/Steam")]
@@ -462,7 +428,6 @@ def watch_paths():
 
 
 def sync_units():
-    """Write stigot.path and stigot.service; reload systemd only if they changed."""
     esc = lambda p: p.replace("%", "%%")
     script = esc(os.path.abspath(__file__))
     units = {
@@ -491,7 +456,6 @@ def sync_units():
     if changed:
         log("watch list updated: " + ", ".join(watch_paths()))
         subprocess.run(["systemctl", "--user", "daemon-reload"], check=False)
-        # --no-block: this also runs inside stigot.service, which stigot.path started
         subprocess.run(["systemctl", "--user", "--no-block", "try-restart", "stigot.path"], check=False)
     return changed
 

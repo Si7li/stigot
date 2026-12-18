@@ -1,14 +1,9 @@
-# Stigot installer for Windows.
-# - copies the app to %LOCALAPPDATA%\stigot\app
-# - starts the artwork watcher at every login (Startup folder shortcut, no admin rights needed)
-# - adds "Stigot" to the Start menu (opens the control panel in your browser)
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repo = Split-Path -Parent $here
 $dest = Join-Path $env:LOCALAPPDATA 'stigot'
 $app = Join-Path $dest 'app'
 
-# Find Python (python.org installer, Microsoft Store, or py launcher)
 $python = $null
 foreach ($cmd in @('py', 'python')) {
     try {
@@ -24,12 +19,10 @@ if (-not $python) {
 $pythonw = Join-Path (Split-Path $python) 'pythonw.exe'
 if (-not (Test-Path $pythonw)) { $pythonw = $python }
 
-# Stop a running watcher or control panel from an older install
 Get-CimInstance Win32_Process -Filter "Name like 'python%'" |
     Where-Object { $_.CommandLine -like '*stigot*' } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 
-# Copy the app
 New-Item -ItemType Directory -Force -Path (Join-Path $app 'web') | Out-Null
 foreach ($f in 'stigot.py', 'stigot_themes.py', 'stigot_games.py', 'stigot_deck.py', 'stigot_setup.py', 'stigot_ui.py') {
     Copy-Item (Join-Path $repo $f) $app -Force
@@ -37,7 +30,7 @@ foreach ($f in 'stigot.py', 'stigot_themes.py', 'stigot_games.py', 'stigot_deck.
 Copy-Item (Join-Path $repo 'web\*') (Join-Path $app 'web') -Force
 $script = Join-Path $app 'stigot.py'
 $ui = Join-Path $app 'stigot_ui.py'
-Remove-Item (Join-Path $dest 'stigot.py') -ErrorAction SilentlyContinue   # layout of older versions
+Remove-Item (Join-Path $dest 'stigot.py') -ErrorAction SilentlyContinue
 
 $ws = New-Object -ComObject WScript.Shell
 function New-Lnk($path, $target, $arguments, $description) {
@@ -50,15 +43,12 @@ function New-Lnk($path, $target, $arguments, $description) {
     $s.Save()
 }
 
-# Watcher at login
 $startup = [Environment]::GetFolderPath('Startup')
 New-Lnk (Join-Path $startup 'Stigot.lnk') $pythonw "-I `"$script`" --watch" 'Downloads artwork for non-Steam games added to Steam'
 
-# Start menu entry for the control panel
 $programs = [Environment]::GetFolderPath('Programs')
 New-Lnk (Join-Path $programs 'Stigot.lnk') $pythonw "-I `"$ui`"" 'Stigot control panel'
 
-# Start the watcher now (it refuses to run twice, so re-installing is safe)
 Start-Process -FilePath $pythonw -ArgumentList "-I `"$script`" --watch" -WorkingDirectory $app -WindowStyle Hidden
 
 Write-Host ''

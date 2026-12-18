@@ -1,14 +1,10 @@
 "use strict";
-/* Stigot control panel. All DOM is built with h(); no untrusted text ever goes through innerHTML. */
 
 const TOKEN = document.querySelector('meta[name="stigot-token"]').content;
 const $ = (s, el = document) => el.querySelector(s);
 const view = $("#view");
 const state = { status: null, shortcuts: [], filter: "all", query: "", themeQuery: "", themeTag: null, gallery: null, community: null, deckThemes: null, deckTag: null, proton: null, sel: new Set(), selectMode: false, libKeys: null };
 
-// ---------------------------------------------------------------- translations
-// Text is written in English and looked up in I18N (web/i18n.js), keyed by the English text.
-// {name} placeholders are filled from vars. Missing translations fall back to English.
 const LANGS = { en: "English", fr: "Français", ar: "العربية", es: "Español", de: "Deutsch" };
 const STEAM_TO_PANEL = { english: "en", french: "fr", arabic: "ar", spanish: "es", latam: "es", german: "de" };
 let LANG = "en", DICT = {};
@@ -19,7 +15,7 @@ function tr(key, vars) {
 }
 const trn = (n, one, many, vars = {}) => tr(n === 1 ? one : many, { n, ...vars });
 let errPatterns = null;
-function trErr(msg) {   // messages from the server: exact match, or a key with {placeholders}
+function trErr(msg) {
   if (!msg || LANG === "en") return msg;
   if (DICT[msg]) return DICT[msg];
   errPatterns = errPatterns || Object.keys(DICT).filter((k) => k.includes("{")).map((k) => {
@@ -39,7 +35,6 @@ function setLanguage(lang) {
   errPatterns = null;
   document.documentElement.lang = LANG;
   document.documentElement.dir = LANG === "ar" ? "rtl" : "ltr";
-  // the parts of index.html that are not built here
   document.querySelectorAll("#tabs a").forEach((a) => { a.textContent = tr({ library: "Library", themes: "Themes", settings: "Settings", activity: "Activity" }[a.dataset.view]); });
   const restart = $("#restart-steam");
   restart.textContent = tr("Restart Steam");
@@ -48,7 +43,6 @@ function setLanguage(lang) {
   $("#busy-text").textContent = tr("Working...");
 }
 
-// ---------------------------------------------------------------- helpers
 function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -102,17 +96,16 @@ $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") clos
 document.addEventListener("keydown", (e) => {
   const modalOpen = !$("#modal").classList.contains("hidden");
   if (e.key === "Escape" && modalOpen) { closeModal(); return; }
-  if (!modalOpen && state.libKeys) state.libKeys(e);   // Library: Ctrl+A, Escape
+  if (!modalOpen && state.libKeys) state.libKeys(e);
 });
 
-// ---------------------------------------------------------------- status + theme colours
 async function refreshStatus() {
   try {
     state.status = await api("/api/status");
     const pill = $("#steam-pill");
     pill.classList.toggle("on", state.status.steam_running);
     pill.lastChild.textContent = state.status.steam_running ? tr("Steam running") : tr("Steam closed");
-  } catch { /* server gone */ }
+  } catch {}
 }
 
 async function applyThemeColors() {
@@ -123,7 +116,7 @@ async function applyThemeColors() {
     const pal = await api("/api/theme-colors");
     if (!pal) return;
     for (const k of ["bg", "panel", "text", "accent"]) if (pal[k]) root.setProperty("--" + k, pal[k]);
-  } catch { /* keep defaults */ }
+  } catch {}
 }
 
 async function restartSteam() {
@@ -135,7 +128,6 @@ async function restartSteam() {
 }
 $("#restart-steam").onclick = restartSteam;
 
-// ---------------------------------------------------------------- updates
 const UPDATE_HOW = {
   aur: "Update the package the way you installed it: yay -Syu, or git pull and makepkg -si.",
   setup: "Download and run the new Stigot-Setup.exe. Your settings are kept.",
@@ -143,7 +135,7 @@ const UPDATE_HOW = {
 };
 async function checkUpdate(refresh) {
   let u = null;
-  try { u = await api("/api/update" + (refresh ? "?refresh=1" : "")); } catch { /* offline */ }
+  try { u = await api("/api/update" + (refresh ? "?refresh=1" : "")); } catch {}
   const pill = $("#update-pill");
   pill.classList.toggle("hidden", !(u && u.newer));
   if (u && u.newer) {
@@ -154,13 +146,11 @@ async function checkUpdate(refresh) {
   return u;
 }
 
-// ---------------------------------------------------------------- router
 const views = { library: renderLibrary, add: renderAddGames, themes: renderThemes, settings: renderSettings, activity: renderActivity };
 const tabOf = { add: "library" };
 function route() {
   const game = /^#game-(\d+)$/.exec(location.hash);
   if (game) {
-    // deep link to one game's page: #game-<shortcut id>
     document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("active", a.dataset.view === "library"));
     renderLibrary().then(() => {
       const s = state.shortcuts.find((x) => String(x.sid) === game[1]);
@@ -178,7 +168,6 @@ function route() {
 }
 window.addEventListener("hashchange", route);
 
-// ---------------------------------------------------------------- LIBRARY
 async function renderLibrary() {
   view.replaceChildren(h("div", { class: "empty" }, tr("Loading your non-Steam games...")));
   try { [state.shortcuts, state.proton] = await Promise.all([api("/api/shortcuts"), api("/api/proton").catch(() => null)]); }
@@ -195,7 +184,6 @@ async function renderLibrary() {
   const search = h("input", { type: "search", placeholder: tr("Search games"), value: state.query });
   search.addEventListener("input", () => { state.query = search.value; fill(); });
 
-  // selection: Ctrl+click, Shift+click for a range, Ctrl+A, or the Select button
   const key = (s) => `${s.account}:${s.sid}`;
   const sel = state.sel;
   for (const k of [...sel]) if (!state.shortcuts.some((s) => key(s) === k)) sel.delete(k);
@@ -336,7 +324,6 @@ function gamePage(s) {
         h("button", { class: "btn btn-danger btn-sm", onclick: () => removeGames([s]) }, tr("Remove"))))));
 }
 
-// a shortcut still named after its file, as Steam names games added by hand ("Game.exe")
 const FILE_EXT = /\.(exe|bat|cmd|lnk|sh|x86_64|x86|appimage|bin|jar)$/i;
 const fileNamed = (s) => FILE_EXT.test(s.name.trim());
 
@@ -362,7 +349,6 @@ function renameRow(s) {
     h("div", { class: "row-actions" }, input, storeBtn, save));
 }
 
-// several games at once: store names, editable, one Steam restart
 async function renameDialog(list) {
   let found;
   try { found = await busy(tr("Looking up store names..."), () => api("/api/games/suggest-names", { games: list.map((x) => ({ account: x.account, sid: x.sid })) })); }
@@ -473,7 +459,6 @@ async function removeArt(s) {
   renderLibrary();
 }
 
-// ---------------------------------------------------------------- ADD GAMES
 async function renderAddGames() {
   view.replaceChildren(h("div", { class: "empty" }, tr("Looking through your game folders...")));
   let d;
@@ -487,7 +472,6 @@ async function renderAddGames() {
   const added = d.games.filter((g) => g.added);
   const rows = [];
 
-  // folders
   const folderBox = h("div", { class: "folders" });
   const showFolders = () => folderBox.replaceChildren(
     h("span", { class: "sub" }, d.folders.length ? tr("Looking in") : tr("No game folder set.")),
@@ -512,7 +496,6 @@ async function renderAddGames() {
   }
   showFolders();
 
-  // one row per game
   function row(g) {
     const check = h("input", { type: "checkbox", checked: true });
     const name = h("input", { type: "text", value: g.name, class: "g-name" });
@@ -608,13 +591,12 @@ async function renderAddGames() {
   }
 }
 
-// ---------------------------------------------------------------- THEMES
 async function renderThemes() {
   view.replaceChildren(h("div", { class: "empty" }, tr("Loading themes...")));
   await refreshStatus();
   const m = state.status.millennium;
   let installed = { active: "default", themes: [] };
-  try { installed = await api("/api/themes/installed"); } catch { /* none */ }
+  try { installed = await api("/api/themes/installed"); } catch {}
 
   const dk = state.status.deck || {};
   const onDeck = dk.steamos || dk.steam_deck || dk.decky;
@@ -645,18 +627,15 @@ async function renderThemes() {
               h("a", { href: "https://docs.steambrew.app/users/getting-started/installation", target: "_blank", rel: "noopener" }, tr("the install guide")), "."),
         h("p", {}, h("small", {}, tr("Flatpak and Snap versions of Steam are not supported by Millennium.")))));
 
-  // installed
   const instGrid = h("div", { class: "theme-grid" });
   const defaultCard = themeCard({ name: tr("Default Steam"), author: "Valve", description: tr("Steam's normal look, no theme applied."), folder: "default" },
     { active: installed.active === "default", installedMode: true });
   instGrid.append(defaultCard, ...installed.themes.map((t) => themeCard(t, { active: installed.active === t.folder, installedMode: true })));
 
-  // gallery
   const galGrid = h("div", { class: "theme-grid" }, h("div", { class: "empty" }, tr("Loading the theme library...")));
   const tagRow = h("div", { class: "tag-row" });
   const installedByRepo = new Set(installed.themes.map((t) => t.folder.toLowerCase()));
 
-  // community (GitHub, not reviewed): only loaded when asked for
   const comGrid = h("div", { class: "theme-grid" });
   const comBar = h("div", { class: "toolbar" });
   const linkInput = h("input", { type: "text", class: "link-input", placeholder: "https://github.com/owner/repo" });
@@ -731,7 +710,6 @@ async function renderThemes() {
   state.gallery ? (await loadGallery(false)) : loadGallery(false);
 }
 
-// Game Mode themes: CSS Loader (a Decky Loader plugin) and deckthemes.com
 function deckSection(dk, setupInfo) {
   const ds = (setupInfo || {}).decky || {};
   const instGrid = h("div", { class: "theme-grid" }, h("div", { class: "empty" }, tr("Loading...")));
@@ -784,7 +762,7 @@ function deckSection(dk, setupInfo) {
       try { state.deckThemes = await api("/api/deck/themes" + (refresh ? "?refresh=1" : "")); }
       catch (e) { galGrid.replaceChildren(h("div", { class: "empty" }, tr("Could not load Deck themes: {error}", { error: trErr(e.message) }))); return; }
     }
-    fillInstalled();   // now with preview pictures from the list
+    fillInstalled();
     const tags = [...new Set(state.deckThemes.flatMap((t) => t.tags))].sort();
     tagRow.replaceChildren(...tags.map((tag) => h("span", {
       class: "chip clickable" + (state.deckTag === tag ? " on" : ""),
@@ -838,7 +816,6 @@ function deckActions(t, o, inPage) {
   return out;
 }
 
-// a Game Mode theme's page: its deckthemes.com entry, live, and for an installed theme its options
 function deckDetails(t, o) {
   const mine = {};
   state.themePage = mine;
@@ -890,7 +867,6 @@ function deckDetails(t, o) {
   });
 }
 
-// ---------------------------------------------------------------- installing Millennium and Decky
 async function runSetup(what) {
   const name = what === "decky" ? "Decky Loader" : "Millennium";
   try {
@@ -902,7 +878,6 @@ async function runSetup(what) {
   } catch (e) { toast(tr("Could not start the installer: {error}", { error: trErr(e.message) }), { error: true, ms: 9000 }); }
 }
 
-// check every few seconds whether the install finished, then refresh the Themes tab
 function waitForSetup(what) {
   clearInterval(state.setupPoll);
   const until = Date.now() + 20 * 60 * 1000;
@@ -960,7 +935,6 @@ function themeCard(t, o) {
     actions);
 }
 
-// the buttons of a theme, on its card and on its page (where they close the page first)
 function themeActions(t, o, inPage) {
   const act = (fn) => () => { if (inPage) closeModal(); fn(); };
   const out = [];
@@ -977,8 +951,7 @@ function themeActions(t, o, inPage) {
   return out;
 }
 
-// ---------------------------------------------------------------- theme page (live from GitHub)
-const newerVersion = (a, b) => {   // is version a newer than b? ("1.10" > "1.9")
+const newerVersion = (a, b) => {
   const x = String(a || "").split(/[.\-+]/).map(Number), y = String(b || "").split(/[.\-+]/).map(Number);
   for (let i = 0; i < Math.max(x.length, y.length); i++) {
     const p = x[i] || 0, q = y[i] || 0;
@@ -1008,7 +981,7 @@ function themeDetails(t, o) {
     live, sections)));
 
   api(`/api/themes/details?owner=${encodeURIComponent(t.owner)}&repo=${encodeURIComponent(t.repo)}`).then((d) => {
-    if (state.themePage !== mine) return;   // the user moved on
+    if (state.themePage !== mine) return;
     const fresh = d.theme || {};
     live.replaceChildren(...[
       d.live && d.stars != null && h("span", { class: "chip" }, "★ " + trn(d.stars, "{n} star", "{n} stars")),
@@ -1088,9 +1061,6 @@ function readmeSection(text, base) {
   return h("div", {}, h("div", { class: "section-title" }, tr("About this theme")), body, toggle);
 }
 
-// ---------------------------------------------------------------- a small, safe Markdown renderer
-// Builds DOM nodes only (never innerHTML): text stays text, raw HTML tags are dropped except
-// images, links and line breaks, and only https URLs are used.
 function mdUrl(u, base) {
   if (!u) return null;
   u = String(u).trim();
@@ -1130,7 +1100,6 @@ function mdInline(s, base) {
     } else if (m[16]) out.push(h("br"));
     else if (m[17]) out.push(link(m[18], mdInline(m[19], base)));
     else if (m[21]) out.push(link(m[21], [m[21]]));
-    // m[20]: any other HTML tag, dropped (its text stays)
     last = re.lastIndex;
   }
   text(s.slice(last));
@@ -1163,7 +1132,7 @@ function mdRender(src, base) {
       flush();
       const table = h("table");
       for (; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++) {
-        if (/^\s*\|[\s:|-]+\|\s*$/.test(lines[i])) continue;   // the |---|---| line
+        if (/^\s*\|[\s:|-]+\|\s*$/.test(lines[i])) continue;
         const cells = lines[i].trim().slice(1, -1).split("|");
         table.append(h("tr", {}, ...cells.map((c) => h("td", {}, ...mdInline(c.trim(), base)))));
       }
@@ -1194,7 +1163,7 @@ function updatedChip(iso, calm) {
   if (isNaN(d)) return null;
   const old = Date.now() - d.getTime() > 365 * 864e5;
   const year = d.getUTCFullYear();
-  if (calm && old) return h("span", { class: "chip" }, tr("Updated {date}", { date: year }));  // CSS Loader themes rarely need updates
+  if (calm && old) return h("span", { class: "chip" }, tr("Updated {date}", { date: year }));
   const monthYear = new Intl.DateTimeFormat(LANG, { month: "short", year: "numeric", timeZone: "UTC" }).format(d);
   return old
     ? h("span", { class: "chip bad", title: tr("May not work with the current Steam") }, tr("Not updated since {year}", { year }))
@@ -1247,7 +1216,6 @@ async function removeTheme(t) {
   renderThemes();
 }
 
-// ---------------------------------------------------------------- SETTINGS
 async function renderSettings() {
   const [s, pr, sp, sl, upd] = await Promise.all([api("/api/settings"), api("/api/proton").catch(() => null),
     api("/api/steam/start-page").catch(() => null), api("/api/steam/language").catch(() => null), checkUpdate(), refreshStatus()]);
@@ -1389,7 +1357,6 @@ function steamLanguageSelect(sl, s) {
       sl.language = sel.value;
       if (r.was_running && !r.restarted) toast(tr("Saved, but Steam did not start again. Start it yourself."), { error: true, ms: 9000 });
       else toast(tr("Steam is now in {language}.", { language: name }) + (r.was_running ? " " + tr("Steam is restarting.") : ""));
-      // a panel that follows Steam switches with it
       if (!s.ui_language && (STEAM_TO_PANEL[sel.value] || "en") !== LANG) setTimeout(() => location.reload(), 1500);
     } catch (e) { toast(tr("Could not change it: {error}", { error: trErr(e.message) }), { error: true, ms: 9000 }); sel.value = sl.language; }
     refreshStatus();
@@ -1397,7 +1364,6 @@ function steamLanguageSelect(sl, s) {
   return sel;
 }
 
-// ---------------------------------------------------------------- ACTIVITY
 async function renderActivity() {
   const box = h("div", { class: "log" }, tr("Loading..."));
   view.replaceChildren(
@@ -1409,7 +1375,6 @@ async function renderActivity() {
     h("div", { class: /no match/.test(l) ? "miss" : /->/.test(l) ? "ok" : "" }, l.trimEnd())));
 }
 
-// ---------------------------------------------------------------- start
 (async () => {
   try {
     const [s] = await Promise.all([api("/api/settings"), refreshStatus()]);
@@ -1421,4 +1386,4 @@ async function renderActivity() {
   route();
   checkUpdate();
 })();
-setInterval(refreshStatus, 30000); // also keeps the server alive while this tab is open
+setInterval(refreshStatus, 30000);

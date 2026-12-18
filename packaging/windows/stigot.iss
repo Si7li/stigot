@@ -1,14 +1,3 @@
-; Stigot-Setup.exe: Stigot with its own Python, so nothing else has to be installed.
-; Built by .github/workflows/release.yml (Inno Setup 7). To build it by hand on Windows:
-;   1. extract the Windows embeddable Python (64-bit) to build\python in the repository and
-;      add a line "..\app" to its python3XX._pth file
-;   2. ISCC.exe /DAppVersion=1.0.0 packaging\windows\stigot.iss
-; The result is dist\Stigot-Setup.exe.
-;
-; It installs for the current user only (no administrator rights), in
-; %LOCALAPPDATA%\Programs\Stigot: python\ (the bundled Python) and app\ (Stigot itself).
-; Settings and the log stay in %LOCALAPPDATA%\stigot, as with the zip install.
-
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
@@ -38,7 +27,6 @@ UninstallDisplayName=Stigot
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-; Stigot's own processes are stopped in PrepareToInstall below
 CloseApplications=no
 
 [Languages]
@@ -77,14 +65,11 @@ Source: "stigot.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 [InstallDelete]
-; files of an older version that are not in this one
 Type: filesandordirs; Name: "{app}\app"
 
 [Icons]
-; the control panel, in the Start menu
 Name: "{autoprograms}\Stigot"; Filename: "{#PyW}"; Parameters: "-I ""{app}\app\stigot_ui.py"""; \
   WorkingDir: "{app}\app"; IconFilename: "{app}\stigot.ico"; Comment: "Stigot control panel"
-; the artwork watcher, at login (the panel's Settings switch adds or removes this same shortcut)
 Name: "{userstartup}\Stigot"; Filename: "{#PyW}"; Parameters: "-I ""{app}\app\stigot.py"" --watch"; \
   WorkingDir: "{app}\app"; IconFilename: "{app}\stigot.ico"; Tasks: watcher
 
@@ -98,9 +83,6 @@ Filename: "{#PyW}"; Parameters: "-I ""{app}\app\stigot_ui.py"""; WorkingDir: "{a
 Type: filesandordirs; Name: "{app}"
 
 [Code]
-{ Stops running Stigot processes (the watcher and the panel) so their files can be replaced or
-  removed, found through WMI and ended with taskkill: any Python running from this install's
-  own python folder, and any other Python whose command line mentions stigot (a zip install). }
 function VarText(V: Variant): String;
 begin
   if VarIsNull(V) or VarIsEmpty(V) then
@@ -136,7 +118,7 @@ begin
       end;
     end;
     if Stopped > 0 then
-      Sleep(1000);   { let Windows release the files }
+      Sleep(1000);
   except
     Log('Could not look for running Stigot processes: ' + GetExceptionMessage);
   end;

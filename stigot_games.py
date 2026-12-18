@@ -1,23 +1,15 @@
-"""Add non-Steam games to Steam from game folders.
-
-Steam keeps non-Steam games in userdata/<account>/config/shortcuts.vdf (binary VDF) and the
-Proton version of each one in config/config.vdf (text VDF, "CompatToolMapping"). Steam
-rewrites both files when it exits, so they are only edited while Steam is closed.
-"""
 import concurrent.futures, difflib, json, math, os, re, shutil, struct, time, zlib
 
 import stigot as core
 import stigot_deck as deck
 import stigot_themes
 
-# executables that are never the game itself
 JUNK_EXE = re.compile(
     r"^(unins\d*|uninstall.*|setup.*|install.*|.*redist.*|dxsetup|dxwebsetup|dotnet.*|ndp\d.*|"
     r".*crash.*|.*report.*|.*bugsplat.*|quicksfv|7z.*|unrar|winrar|python\w*|cefprocess|"
     r"zfgamebrowser|easyanticheat_(setup|eos_setup)|battleye_?installer|ue\d?prereqsetup.*|"
     r"vc_?redist.*|oalinst|physx.*|directx.*|handler|notification_helper|steam_?api.*|"
     r"steamworks.*|.*helper|.*updater|.*_setup)$", re.I)
-# executables that might be the game but usually are not the best pick
 WEAK_EXE = re.compile(r"(launcher|config|settings|editor|server|benchmark|tool|eac|^start)", re.I)
 SKIP_DIRS = {"_commonredist", "commonredist", "redist", "redistributables", "_redist", "directx",
              "vcredist", "dotnetfx", "support", "__installer", "installer", "easyanticheat", "battleye",
@@ -26,9 +18,6 @@ SKIP_DIRS = {"_commonredist", "commonredist", "redist", "redistributables", "_re
 NATIVE_EXT = (".x86_64", ".appimage", ".sh", ".x86")
 MAX_DEPTH = 5
 
-
-# ---------------------------------------------------------------- binary VDF (full fidelity)
-# A map is a list of (type, key, value) so that unknown fields and their order survive a rewrite.
 
 _FIXED = {2: "<I", 3: "<f", 4: "<I", 6: "<I", 7: "<Q", 10: "<q"}
 
@@ -94,10 +83,7 @@ def _get(entry, key, default=None):
     return default
 
 
-# ---------------------------------------------------------------- accounts, tools, folders
-
 def current_account():
-    """Config folder of the Steam account that logged in last."""
     root = core.steam_root()
     if not root:
         return None
@@ -125,7 +111,6 @@ def default_folders():
     if core.WINDOWS:
         return [p for p in (r"C:\Games", r"D:\Games") if os.path.isdir(p)]
     p = os.path.expanduser("~/Games")
-    # plus a "Games" folder on an SD card or another drive (Steam Deck: /run/media/...)
     return ([p] if os.path.isdir(p) else []) + deck.removable_game_folders()
 
 
@@ -153,7 +138,6 @@ def _config_vdf():
 
 
 def _compat_block(text):
-    """(start, end) of the inside of the CompatToolMapping { } block, or None."""
     m = re.search(r'"CompatToolMapping"\s*\{', text)
     if not m:
         return None
@@ -177,7 +161,6 @@ def _compat_block(text):
 
 
 def compat_mappings():
-    """{app id: tool name} from config.vdf."""
     p = _config_vdf()
     try:
         text = open(p, encoding="utf-8", errors="replace").read()
@@ -191,17 +174,12 @@ def compat_mappings():
 
 
 def compat_tools():
-    """Proton versions that can be picked, and the default one for new games. Linux only.
-
-    The default is the "default_proton" setting, or else the one most of your shortcuts use.
-    """
     tools, auto = _compat_tools_auto()
     chosen = core.load_settings().get("default_proton") or ""
     return tools, chosen if any(t["id"] == chosen for t in tools) else auto
 
 
 def proton_info():
-    """Everything the panel needs to show and change Proton versions."""
     tools, auto = _compat_tools_auto()
     chosen = core.load_settings().get("default_proton") or ""
     return {"windows": core.WINDOWS, "tools": tools, "auto": auto, "setting": chosen,
@@ -214,7 +192,6 @@ def _compat_tools_auto():
         return [], ""
     root = core.steam_root() or ""
     tools = {"proton_experimental": "Proton Experimental"}
-    # custom tools (GE-Proton and friends) declare their internal name in compatibilitytool.vdf
     dirs = [os.path.join(root, "compatibilitytools.d"), os.path.expanduser("~/.steam/root/compatibilitytools.d"),
             "/usr/share/steam/compatibilitytools.d", "/usr/local/share/steam/compatibilitytools.d"]
     for d in dirs:
@@ -251,21 +228,17 @@ def _compat_tools_auto():
     return [{"id": k, "name": tools[k]} for k in order], default
 
 
-# ---------------------------------------------------------------- scanning
-
 _NOISE = re.compile(r"\b(linux|windows|win(32|64)?|x(86_)?64|x86|amd64|qt\d|portable|setup|"
                     r"\d+(\.\d+)+[a-z]?)\b", re.I)
 
 
 def _clean(name):
-    """Folder name -> readable game name ('PrismLauncher-Linux-Qt6-Portable-9.4' -> 'Prism Launcher')."""
     scene = " " not in name.strip()
     name = core.TAGS.sub(" ", name)
     name = _NOISE.sub(" ", name)
     if scene:
-        # scene style 'Far-Cry-5' or 'Hitman.Contracts': separators are spaces. Keep acronyms like R.E.P.O
         name = re.sub(r"(?<!\b[A-Za-z])\.|[-_]", " ", name)
-    name = re.sub(r"(?<=[a-z])(?=[A-Z][a-z])", " ", name)  # CamelCase
+    name = re.sub(r"(?<=[a-z])(?=[A-Z][a-z])", " ", name)
     name = re.sub(r"(\s*-\s*){2,}", " ", name)
     return re.sub(r"\s+", " ", name).strip(" -_.")
 
@@ -288,7 +261,6 @@ def _is_native(path):
 
 
 def _executables(folder):
-    """(path, depth) of every launchable file under folder."""
     out = []
     base = folder.rstrip(os.sep).count(os.sep)
     for dirpath, dirnames, filenames in os.walk(folder):
@@ -323,14 +295,13 @@ def _rank(exes, game_name):
         if WEAK_EXE.search(stem):
             s -= 1.5
         if stem.lower().endswith("-shipping"):
-            s -= 0.5  # Unreal games: the small exe at the top starts this one with the right arguments
+            s -= 0.5
         return s
 
     return [p for p, _ in sorted(exes, key=score, reverse=True)]
 
 
 def _existing():
-    """Exe paths (normalised) already in Steam, for the current account."""
     cfg = current_account()
     out = set()
     if cfg:
@@ -356,7 +327,6 @@ def scan():
         if not os.path.isdir(root):
             continue
         entries = sorted(os.listdir(root), key=str.lower)
-        # the folder itself may be a single game
         groups = [(root, os.path.basename(root.rstrip(os.sep)))] if any(
             x.lower().endswith(".exe") for x in entries) else []
         groups += [(os.path.join(root, d), d) for d in entries
@@ -396,8 +366,6 @@ def scan():
             "suggested": [f for f in default_folders() if f not in folders], "games": found}
 
 
-# ---------------------------------------------------------------- adding
-
 def _shortcut_entries(vdf_path):
     root = vdf_load(open(vdf_path, "rb").read())
     for t, k, v in root:
@@ -407,8 +375,6 @@ def _shortcut_entries(vdf_path):
 
 
 def shortcut_id(exe_field, name):
-    """Id for a new shortcut. Steam keeps whatever id shortcuts.vdf holds and names artwork after it;
-    this is the formula other shortcut tools (BoilR, Steam ROM Manager) use."""
     return zlib.crc32((exe_field + name).encode("utf-8")) | 0x80000000
 
 
@@ -437,8 +403,6 @@ def _validate(games, tool_ids):
 
 
 def _set_compat(changes):
-    """Apply {shortcut id: tool, or None to remove} to CompatToolMapping in config.vdf.
-    Steam must be closed (it rewrites config.vdf when it exits)."""
     p = _config_vdf()
     if not changes or not p or not os.path.isfile(p):
         return False
@@ -450,7 +414,7 @@ def _set_compat(changes):
     start, end = blk
     body = text[start:end]
     line_start = text.rfind("\n", 0, end) + 1
-    ind = text[line_start:end] + "\t"  # one tab deeper than the closing brace
+    ind = text[line_start:end] + "\t"
     add = ""
     for sid, tool in changes.items():
         m = re.search(r'\n[ \t]*"%d"\s*\{[^{}]*\}' % int(sid), body)
@@ -464,7 +428,7 @@ def _set_compat(changes):
                     f'{ind}\t"priority"\t\t"250"\n{ind}}}\n')
     new = text[:start] + body + text[end:]
     if add:
-        close = start + len(body)                      # the closing brace, after the edits
+        close = start + len(body)
         at = new.rfind("\n", 0, close) + 1
         new = new[:at] + add + new[at:]
     if new == text:
@@ -481,11 +445,9 @@ STEAM_STUCK = "Steam did not close. Quit it from its menu (Steam > Exit), wait u
 
 
 def _steam_closed(work):
-    """Run work() with Steam closed, since Steam rewrites shortcuts.vdf and config.vdf when it
-    exits, then start Steam again if it was running. Returns (result, was_running, restarted)."""
     was_running = stigot_themes.steam_running()
     if was_running:
-        deck.check_not_game_mode()   # restarting Steam in Game Mode would end the session
+        deck.check_not_game_mode()
         if not stigot_themes.stop_steam():
             raise RuntimeError(STEAM_STUCK)
     try:
@@ -496,7 +458,6 @@ def _steam_closed(work):
 
 
 def _load_vdf(vdf):
-    """shortcuts.vdf as a tree, only if this tool can write it back byte for byte."""
     data = open(vdf, "rb").read()
     tree = vdf_load(data)
     if vdf_dump(tree) != data:
@@ -523,7 +484,7 @@ def add_games(games):
     if not games:
         raise ValueError("no games selected")
     if stigot_themes.steam_running():
-        deck.check_not_game_mode()   # before any work: restarting Steam would end the session
+        deck.check_not_game_mode()
     cfg = current_account()
     if not cfg:
         raise RuntimeError("No Steam account found. Start Steam and log in once first.")
@@ -532,7 +493,6 @@ def add_games(games):
     settings = core.load_settings()
     existing = _existing()
 
-    # 1. build the entries and fetch artwork while Steam is still open
     new, report = [], []
     for g in games:
         if _norm_path(g["exe"]) in existing:
@@ -563,7 +523,6 @@ def add_games(games):
     if not new:
         return {"games": report, "was_running": stigot_themes.steam_running(), "restarted": None}
 
-    # 2. close Steam, write both files, open Steam again
     def work():
         root = _load_vdf(vdf) if os.path.isfile(vdf) else [(0, "shortcuts", [])]
         shortcuts = _shortcut_list(root)
@@ -584,8 +543,6 @@ def add_games(games):
     return {"games": report, "was_running": was_running, "restarted": started}
 
 
-# ---------------------------------------------------------------- removing, changing Proton
-
 def _account_vdf(account):
     root = core.steam_root()
     if not root or not re.fullmatch(r"\d+", str(account or "")):
@@ -597,15 +554,13 @@ def _account_vdf(account):
 
 
 def remove_games(items):
-    """Remove shortcuts [{account, sid}] from Steam, with their artwork and Proton setting.
-    The game's own files are not touched."""
     wanted = {}
     for it in items:
         wanted.setdefault(str(it.get("account")), set()).add(int(it.get("sid")))
     if not wanted:
         raise ValueError("no games selected")
     vdfs = {acc: _account_vdf(acc) for acc in wanted}
-    for acc, vdf in vdfs.items():   # check before closing Steam for nothing
+    for acc, vdf in vdfs.items():
         present = {_get(e, "appid") for _, _, e in _shortcut_entries(vdf)}
         if wanted[acc] - present:
             raise ValueError("not in Steam: " + ", ".join(map(str, sorted(wanted[acc] - present))))
@@ -622,9 +577,9 @@ def remove_games(items):
                 else:
                     keep.append((t, k, e))
             if len(keep) != len(shortcuts):
-                shortcuts[:] = [(t, str(i), e) for i, (t, k, e) in enumerate(keep)]   # keys stay 0, 1, 2...
+                shortcuts[:] = [(t, str(i), e) for i, (t, k, e) in enumerate(keep)]
                 _save_vdf(vdf, tree)
-        for cfg in core.user_configs():   # another account may still use the same id
+        for cfg in core.user_configs():
             try:
                 remaining |= {_get(e, "appid") for _, _, e in _shortcut_list(vdf_load(open(os.path.join(cfg, "shortcuts.vdf"), "rb").read()))}
             except Exception:
@@ -645,7 +600,6 @@ def remove_games(items):
 
 
 def set_proton(items):
-    """Set the Proton version of shortcuts [{sid, tool}]; tool "" means no Proton (native)."""
     if core.WINDOWS:
         raise RuntimeError("Proton is only used on Linux")
     tools, _ = compat_tools()
@@ -666,11 +620,7 @@ def set_proton(items):
     return {"was_running": was_running, "restarted": started}
 
 
-# ---------------------------------------------------------------- renaming
-
 def suggest_names(items):
-    """Store names for shortcuts [{account, sid}]: [{account, sid, name, suggestion}], where
-    suggestion is None when the Steam store has no good match. Steam is not touched."""
     by_key = {(str(s["account"]), s["sid"]): s for s in core.all_shortcuts()}
     todo = [by_key[k] for k in dict.fromkeys((str(it.get("account")), int(it.get("sid"))) for it in items) if k in by_key]
     settings = core.load_settings()
@@ -686,8 +636,6 @@ def suggest_names(items):
 
 
 def rename_games(items):
-    """Rename shortcuts [{account, sid, name}] in Steam. Only the name changes: Steam keeps the id
-    stored in shortcuts.vdf, so artwork and Proton stay attached."""
     wanted = {}
     for it in items:
         name = _clean_text(it.get("name"), 200)
@@ -697,7 +645,7 @@ def rename_games(items):
     if not wanted:
         raise ValueError("no games selected")
     vdfs = {acc: _account_vdf(acc) for acc in wanted}
-    for acc, vdf in vdfs.items():   # check before closing Steam for nothing
+    for acc, vdf in vdfs.items():
         current = {_get(e, "appid"): _get(e, "AppName", "") for _, _, e in _shortcut_entries(vdf)}
         missing = set(wanted[acc]) - set(current)
         if missing:
@@ -730,11 +678,6 @@ def rename_games(items):
     return {"renamed": renamed, "was_running": was_running, "restarted": started}
 
 
-# ---------------------------------------------------------------- Steam start page
-
-# Steam > Settings > Interface > start page. Steam keeps it per account in
-# userdata/<id>/7/remote/sharedconfig.vdf as Software/Valve/Steam/SteamDefaultDialog
-# (no key means Steam's default, the Store).
 START_PAGES = {"store": "#app_store", "library": "#app_games", "news": "#app_news",
                "friendactivity": "#steam_menu_friend_activity", "community": "#steam_menu_community"}
 
@@ -745,7 +688,6 @@ def _sharedconfig():
 
 
 def _inner_block(text, lo, hi, key):
-    """(start, end) of the inside of the first "key" { } block between lo and hi, or None."""
     m = re.compile(r'"%s"\s*\{' % re.escape(key), re.I).search(text, lo, hi)
     if not m:
         return None
@@ -805,7 +747,7 @@ def set_start_page(page):
         m = rx.search(text, *blk)
         if m:
             new = text[:m.start()] + m.group(1) + value + m.group(2) + text[m.end():]
-        else:   # add it as the last line of the Steam block, indented like its closing brace + 1
+        else:
             line_start = text.rfind("\n", 0, blk[1]) + 1
             ind = text[line_start:blk[1]] + "\t"
             new = text[:line_start] + f'{ind}"SteamDefaultDialog"\t\t"{value}"\n' + text[line_start:]
@@ -821,11 +763,6 @@ def set_start_page(page):
     return {"page": page, "was_running": was_running, "restarted": started}
 
 
-# ---------------------------------------------------------------- Steam language
-
-# Steam's own language (Steam > Settings > Interface > Language), by its internal name.
-# Linux: ~/.steam/registry.vdf (HKCU/Software/Valve/Steam: "language", also in "steamglobal"
-# blocks) plus ~/.steam/exportedsettings.json. Windows: registry HKCU\Software\Valve\Steam\Language.
 STEAM_LANGUAGES = {
     "english": "English", "french": "Français", "german": "Deutsch", "spanish": "Español (España)",
     "latam": "Español (Latinoamérica)", "italian": "Italiano", "portuguese": "Português",
@@ -847,7 +784,6 @@ def _registry_vdf():
 
 
 def steam_language():
-    """Steam's language and the ones this Steam install has files for."""
     lang = None
     if core.WINDOWS:
         try:
@@ -887,7 +823,7 @@ def set_steam_language(lang):
             raise RuntimeError("Steam's registry.vdf was not found. Start Steam once first.")
         text = open(p, encoding="utf-8", errors="surrogateescape").read()
         new, n = re.subn(r'("language"\s*")[^"]*(")', lambda m: m.group(1) + lang + m.group(2), text, flags=re.I)
-        if not n:   # never set: add it to HKCU/Software/Valve/Steam
+        if not n:
             blk = None
             lo, hi = 0, len(text)
             for key in ("Registry", "HKCU", "Software", "Valve", "Steam"):
@@ -905,7 +841,7 @@ def set_steam_language(lang):
                 f.write(new)
             os.replace(tmp, p)
         exported = os.path.join(os.path.dirname(p), "exportedsettings.json")
-        if os.path.isfile(exported):   # Steam writes this on exit; keep it in step
+        if os.path.isfile(exported):
             try:
                 data = json.load(open(exported, encoding="utf-8"))
                 if isinstance(data, dict):

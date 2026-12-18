@@ -1,10 +1,6 @@
 "use strict";
-/* Translations of the Stigot control panel, keyed by the English text in app.js.
-   One row per text: English, French, Arabic, Spanish, German. {name} placeholders must stay as they are.
-   A text that is missing here is shown in English. Native speakers: corrections welcome. */
 const I18N = (() => {
   const rows = [
-    // ---- top bar, general
     ["Restart Steam", "Redémarrer Steam", "إعادة تشغيل Steam", "Reiniciar Steam", "Steam neu starten"],
     ["Restart Steam to load new artwork or themes", "Redémarrer Steam pour charger les nouvelles images ou thèmes", "أعد تشغيل Steam لتحميل الصور أو السمات الجديدة", "Reinicia Steam para cargar las nuevas imágenes o temas", "Steam neu starten, um neue Bilder oder Themes zu laden"],
     ["Close", "Fermer", "إغلاق", "Cerrar", "Schließen"],
@@ -21,7 +17,6 @@ const I18N = (() => {
     ["Settings", "Paramètres", "الإعدادات", "Ajustes", "Einstellungen"],
     ["Activity", "Activité", "النشاط", "Actividad", "Aktivität"],
 
-    // ---- library
     ["Loading your non-Steam games...", "Chargement de vos jeux non-Steam...", "جارٍ تحميل ألعابك من خارج Steam...", "Cargando tus juegos ajenos a Steam...", "Ihre Nicht-Steam-Spiele werden geladen..."],
     ["Could not read your Steam library: {error}", "Impossible de lire votre bibliothèque Steam : {error}", "تعذّرت قراءة مكتبة Steam: {error}", "No se pudo leer tu biblioteca de Steam: {error}", "Ihre Steam-Bibliothek konnte nicht gelesen werden: {error}"],
     ["All", "Tous", "الكل", "Todos", "Alle"],
@@ -53,7 +48,6 @@ const I18N = (() => {
     ["Artwork added for {names}.", "Images ajoutées pour {names}.", "أُضيفت الصور لـ {names}.", "Imágenes añadidas para {names}.", "Bilder hinzugefügt für {names}."],
     ["No new matches. Open a game to pick its artwork by hand.", "Aucune nouvelle correspondance. Ouvrez un jeu pour choisir ses images à la main.", "لا توجد مطابقات جديدة. افتح لعبة لاختيار صورها يدويًا.", "No hay coincidencias nuevas. Abre un juego para elegir sus imágenes a mano.", "Keine neuen Treffer. Öffnen Sie ein Spiel, um seine Bilder von Hand zu wählen."],
 
-    // ---- game page
     ["Search the Steam store", "Rechercher dans le magasin Steam", "ابحث في متجر Steam", "Buscar en la tienda de Steam", "Im Steam-Shop suchen"],
     ["Searching...", "Recherche...", "جارٍ البحث...", "Buscando...", "Suche läuft..."],
     ["No results.", "Aucun résultat.", "لا توجد نتائج.", "Sin resultados.", "Keine Ergebnisse."],
@@ -92,7 +86,6 @@ const I18N = (() => {
     ["Artwork from {game} applied ({kinds}).", "Images de {game} appliquées ({kinds}).", "طُبّقت صور {game} ({kinds}).", "Imágenes de {game} aplicadas ({kinds}).", "Bilder von {game} übernommen ({kinds})."],
     ["Remove all artwork for \"{name}\"?", "Supprimer toutes les images de « {name} » ?", "إزالة كل صور \"{name}\"؟", "¿Quitar todas las imágenes de «{name}»?", "Alle Bilder von „{name}“ entfernen?"],
 
-    // ---- renaming
     ["{n} game still has a file name, like {example}.", "{n} jeu porte encore un nom de fichier, comme {example}.", "لا تزال {n} لعبة تحمل اسم ملف، مثل {example}.", "{n} juego aún tiene un nombre de archivo, como {example}.", "{n} Spiel hat noch einen Dateinamen, z. B. {example}."],
     ["{n} games still have file names, like {example}.", "{n} jeux portent encore un nom de fichier, comme {example}.", "لا تزال {n} ألعاب تحمل أسماء ملفات، مثل {example}.", "{n} juegos aún tienen nombres de archivo, como {example}.", "{n} Spiele haben noch Dateinamen, z. B. {example}."],
     ["Fix names", "Corriger les noms", "إصلاح الأسماء", "Corregir nombres", "Namen korrigieren"],
@@ -117,7 +110,6 @@ const I18N = (() => {
     ["Nothing to rename.", "Rien à renommer.", "لا شيء لإعادة تسميته.", "Nada que renombrar.", "Nichts umzubenennen."],
     ["Could not rename: {error}", "Impossible de renommer : {error}", "تعذّرت إعادة التسمية: {error}", "No se pudo renombrar: {error}", "Umbenennen fehlgeschlagen: {error}"],
 
-    // ---- updates
     ["Update available: {version}", "Mise à jour disponible : {version}", "تحديث متاح: {version}", "Actualización disponible: {version}", "Update verfügbar: {version}"],
     ["Update the package the way you installed it: yay -Syu, or git pull and makepkg -si.", "Mettez à jour le paquet comme vous l'avez installé : yay -Syu, ou git pull puis makepkg -si.", "حدّث الحزمة بالطريقة التي ثبّتها بها: yay -Syu، أو git pull ثم makepkg -si.", "Actualiza el paquete como lo instalaste: yay -Syu, o git pull y luego makepkg -si.", "Aktualisieren Sie das Paket so, wie Sie es installiert haben: yay -Syu oder git pull und makepkg -si."],
     ["Download and run the new Stigot-Setup.exe. Your settings are kept.", "Téléchargez et lancez le nouveau Stigot-Setup.exe. Vos réglages sont conservés.", "نزّل ملف Stigot-Setup.exe الجديد وشغّله. ستبقى إعداداتك كما هي.", "Descarga y ejecuta el nuevo Stigot-Setup.exe. Tus ajustes se conservan.", "Laden Sie die neue Stigot-Setup.exe herunter und führen Sie sie aus. Ihre Einstellungen bleiben erhalten."],
@@ -133,7 +125,6 @@ const I18N = (() => {
     ["Once a day, asks GitHub for the number of the latest version.", "Une fois par jour, demande à GitHub le numéro de la dernière version.", "مرة في اليوم، يسأل GitHub عن رقم أحدث إصدار.", "Una vez al día, pregunta a GitHub cuál es la última versión.", "Fragt einmal am Tag bei GitHub die Nummer der neuesten Version ab."],
     ["Latest version", "Dernière version", "أحدث إصدار", "Última versión", "Neueste Version"],
 
-    // ---- add games
     ["Looking through your game folders...", "Parcours de vos dossiers de jeux...", "جارٍ فحص مجلدات ألعابك...", "Revisando tus carpetas de juegos...", "Ihre Spieleordner werden durchsucht..."],
     ["Could not scan your game folders: {error}", "Impossible d'analyser vos dossiers de jeux : {error}", "تعذّر فحص مجلدات ألعابك: {error}", "No se pudieron revisar tus carpetas de juegos: {error}", "Ihre Spieleordner konnten nicht durchsucht werden: {error}"],
     ["Looking in", "Dossiers analysés", "البحث في", "Buscando en", "Durchsucht wird"],
@@ -181,7 +172,6 @@ const I18N = (() => {
     ["Adding 1 game... (artwork first, then Steam restarts)", "Ajout d'1 jeu... (d'abord les images, puis Steam redémarre)", "جارٍ إضافة لعبة واحدة... (الصور أولًا، ثم يُعاد تشغيل Steam)", "Añadiendo 1 juego... (primero las imágenes, luego se reinicia Steam)", "1 Spiel wird hinzugefügt... (zuerst die Bilder, dann startet Steam neu)"],
     ["Adding {n} games... (artwork first, then Steam restarts)", "Ajout de {n} jeux... (d'abord les images, puis Steam redémarre)", "جارٍ إضافة {n} من الألعاب... (الصور أولًا، ثم يُعاد تشغيل Steam)", "Añadiendo {n} juegos... (primero las imágenes, luego se reinicia Steam)", "{n} Spiele werden hinzugefügt... (zuerst die Bilder, dann startet Steam neu)"],
 
-    // ---- themes (Millennium)
     ["Loading themes...", "Chargement des thèmes...", "جارٍ تحميل السمات...", "Cargando temas...", "Themes werden geladen..."],
     ["Steam themes", "Thèmes Steam", "سمات Steam", "Temas de Steam", "Steam-Themes"],
     ["Game Mode themes use CSS Loader. Desktop Mode themes use Millennium.", "Les thèmes du mode Jeu utilisent CSS Loader. Ceux du mode Bureau utilisent Millennium.", "سمات وضع اللعب تعمل عبر CSS Loader، وسمات وضع سطح المكتب عبر Millennium.", "Los temas del modo de juego usan CSS Loader. Los del modo escritorio usan Millennium.", "Themes für den Spielmodus nutzen CSS Loader, Themes für den Desktopmodus nutzen Millennium."],
@@ -219,7 +209,6 @@ const I18N = (() => {
     ["Could not load themes: {error}", "Impossible de charger les thèmes : {error}", "تعذّر تحميل السمات: {error}", "No se pudieron cargar los temas: {error}", "Themes konnten nicht geladen werden: {error}"],
     ["Loading...", "Chargement...", "جارٍ التحميل...", "Cargando...", "Wird geladen..."],
 
-    // ---- theme page
     ["Click for details", "Cliquez pour les détails", "انقر لعرض التفاصيل", "Haz clic para ver los detalles", "Für Details klicken"],
     ["Loading details from GitHub...", "Chargement des détails depuis GitHub...", "جارٍ تحميل التفاصيل من GitHub...", "Cargando los detalles desde GitHub...", "Details werden von GitHub geladen..."],
     ["License: {license}", "Licence : {license}", "الترخيص: {license}", "Licencia: {license}", "Lizenz: {license}"],
@@ -253,7 +242,6 @@ const I18N = (() => {
     ["Change them in Game Mode: ··· button > CSS Loader > this theme. The highlighted value is the default.", "Modifiez-les en mode Jeu : bouton ··· > CSS Loader > ce thème. La valeur en surbrillance est celle par défaut.", "غيّرها في وضع الألعاب: زر ··· > CSS Loader > هذه السمة. القيمة المميّزة هي الافتراضية.", "Cámbialas en el modo Juego: botón ··· > CSS Loader > este tema. El valor resaltado es el predeterminado.", "Ändern Sie sie im Spielmodus: Taste ··· > CSS Loader > dieses Theme. Der hervorgehobene Wert ist der Standard."],
     ["Its options show here once it is installed.", "Ses options s'affichent ici une fois installé.", "تظهر خياراتها هنا بعد تثبيتها.", "Sus opciones aparecen aquí una vez instalado.", "Seine Optionen erscheinen hier, sobald es installiert ist."],
 
-    // ---- installing Millennium and Decky
     ["Install Millennium", "Installer Millennium", "تثبيت Millennium", "Instalar Millennium", "Millennium installieren"],
     ["Downloads Millennium's official installer and opens it: click Install in it.", "Télécharge l'installateur officiel de Millennium et l'ouvre : cliquez sur Installer dedans.", "ينزّل مثبّت Millennium الرسمي ويفتحه: انقر على «تثبيت» فيه.", "Descarga el instalador oficial de Millennium y lo abre: haz clic en Instalar.", "Lädt das offizielle Millennium-Installationsprogramm herunter und öffnet es: Klicken Sie dort auf Installieren."],
     ["Opens a terminal with Millennium's official installer: type your password there when it asks.", "Ouvre un terminal avec l'installateur officiel de Millennium : tapez votre mot de passe quand il le demande.", "يفتح طرفية بمثبّت Millennium الرسمي: اكتب كلمة المرور عندما يطلبها.", "Abre una terminal con el instalador oficial de Millennium: escribe tu contraseña cuando la pida.", "Öffnet ein Terminal mit dem offiziellen Millennium-Installationsprogramm: Geben Sie dort Ihr Passwort ein, wenn es danach fragt."],
@@ -271,7 +259,6 @@ const I18N = (() => {
     ["Decky Loader is installed. Next, CSS Loader: in Game Mode, ··· button > Decky > store.", "Decky Loader est installé. Ensuite, CSS Loader : en mode Jeu, bouton ··· > Decky > boutique.", "تم تثبيت Decky Loader. التالي هو CSS Loader: في وضع الألعاب، زر ··· > Decky > المتجر.", "Decky Loader está instalado. Ahora CSS Loader: en el modo Juego, botón ··· > Decky > tienda.", "Decky Loader ist installiert. Als Nächstes CSS Loader: im Spielmodus Taste ··· > Decky > Store."],
     ["Millennium is installed. Restart Steam to load it.", "Millennium est installé. Redémarrez Steam pour le charger.", "تم تثبيت Millennium. أعد تشغيل Steam لتحميله.", "Millennium está instalado. Reinicia Steam para cargarlo.", "Millennium ist installiert. Starten Sie Steam neu, um es zu laden."],
 
-    // ---- themes (Steam Deck, CSS Loader)
     ["Loading Deck themes...", "Chargement des thèmes Deck...", "جارٍ تحميل سمات Deck...", "Cargando temas para Deck...", "Deck-Themes werden geladen..."],
     ["How to turn a theme on", "Comment activer un thème", "كيف تفعّل سمة", "Cómo activar un tema", "So schalten Sie ein Theme ein"],
     ["Install themes here, then in Game Mode press the ··· button, open CSS Loader and switch the theme on. Its options are there too.", "Installez les thèmes ici, puis en mode Jeu appuyez sur le bouton ···, ouvrez CSS Loader et activez le thème. Ses options s'y trouvent aussi.", "ثبّت السمات هنا، ثم في وضع اللعب اضغط زر ···، وافتح CSS Loader وفعّل السمة. خياراتها هناك أيضًا.", "Instala los temas aquí y, en el modo de juego, pulsa el botón ···, abre CSS Loader y activa el tema. Sus opciones también están ahí.", "Installieren Sie Themes hier, drücken Sie dann im Spielmodus die Taste ···, öffnen Sie CSS Loader und schalten Sie das Theme ein. Dort finden Sie auch seine Optionen."],
@@ -334,7 +321,6 @@ const I18N = (() => {
     ["{name} will be used next time you start Steam.", "{name} sera utilisé au prochain lancement de Steam.", "ستُستخدم {name} في المرة القادمة التي تشغّل فيها Steam.", "{name} se usará la próxima vez que abras Steam.", "{name} wird beim nächsten Start von Steam verwendet."],
     ["Could not apply: {error}", "Impossible d'appliquer : {error}", "تعذّر التطبيق: {error}", "No se pudo aplicar: {error}", "Anwenden fehlgeschlagen: {error}"],
 
-    // ---- settings
     ["Settings saved.", "Paramètres enregistrés.", "حُفظت الإعدادات.", "Ajustes guardados.", "Einstellungen gespeichert."],
     ["Automatic artwork is on.", "Les images automatiques sont activées.", "الصور التلقائية مفعّلة.", "Las imágenes automáticas están activadas.", "Automatische Bilder sind eingeschaltet."],
     ["Automatic artwork is off.", "Les images automatiques sont désactivées.", "الصور التلقائية معطّلة.", "Las imágenes automáticas están desactivadas.", "Automatische Bilder sind ausgeschaltet."],
@@ -406,12 +392,10 @@ const I18N = (() => {
     ["Friend activity", "Activité des amis", "نشاط الأصدقاء", "Actividad de amigos", "Aktivitäten von Freunden"],
     ["Community", "Communauté", "المجتمع", "Comunidad", "Community"],
 
-    // ---- activity
     ["What the tool has done recently", "Ce que l'outil a fait récemment", "ما قامت به الأداة مؤخرًا", "Lo que ha hecho la herramienta últimamente", "Was das Tool zuletzt getan hat"],
     ["Refresh", "Actualiser", "تحديث", "Actualizar", "Aktualisieren"],
     ["Nothing yet.", "Rien pour l'instant.", "لا شيء بعد.", "Nada todavía.", "Noch nichts."],
 
-    // ---- artwork kinds, automation modes
     ["cover", "jaquette", "الغلاف", "portada", "Cover"],
     ["wide", "bannière", "عريضة", "banner", "Banner"],
     ["hero", "image principale", "رئيسية", "principal", "Hero"],
@@ -421,7 +405,6 @@ const I18N = (() => {
     ["background process at login", "processus lancé à la connexion", "عملية في الخلفية عند تسجيل الدخول", "proceso al iniciar sesión", "Hintergrundprozess bei der Anmeldung"],
     ["unavailable (no systemd)", "indisponible (pas de systemd)", "غير متاح (لا يوجد systemd)", "no disponible (sin systemd)", "nicht verfügbar (kein systemd)"],
 
-    // ---- messages from the server
     ["Steam did not close. Quit it from its menu (Steam > Exit), wait until it is gone, then try again.", "Steam ne s'est pas fermé. Quittez-le depuis son menu (Steam > Quitter), attendez qu'il disparaisse, puis réessayez.", "لم يُغلَق Steam. أغلقه من قائمته (Steam > خروج)، وانتظر حتى يختفي، ثم حاول مجددًا.", "Steam no se cerró. Ciérralo desde su menú (Steam > Salir), espera a que desaparezca y vuelve a intentarlo.", "Steam wurde nicht geschlossen. Beenden Sie es über das Menü (Steam > Beenden), warten Sie, bis es weg ist, und versuchen Sie es erneut."],
     ["Steam did not close. Close it yourself and try again.", "Steam ne s'est pas fermé. Fermez-le vous-même et réessayez.", "لم يُغلَق Steam. أغلقه بنفسك وحاول مجددًا.", "Steam no se cerró. Ciérralo tú y vuelve a intentarlo.", "Steam wurde nicht geschlossen. Schließen Sie es selbst und versuchen Sie es erneut."],
     ["Steam is in Game Mode, and restarting it there would end your session. Switch to Desktop Mode (Steam button > Power > Switch to Desktop), then try again.", "Steam est en mode Jeu, et le redémarrer mettrait fin à votre session. Passez en mode Bureau (bouton Steam > Alimentation > Passer en mode Bureau), puis réessayez.", "Steam في وضع اللعب، وإعادة تشغيله هناك ستنهي جلستك. انتقل إلى وضع سطح المكتب (زر Steam > الطاقة > التبديل إلى سطح المكتب)، ثم حاول مجددًا.", "Steam está en el modo de juego, y reiniciarlo ahí cerraría tu sesión. Cambia al modo escritorio (botón Steam > Energía > Cambiar a escritorio) y vuelve a intentarlo.", "Steam ist im Spielmodus, und ein Neustart dort würde Ihre Sitzung beenden. Wechseln Sie in den Desktopmodus (Steam-Taste > Ein/Aus > Zum Desktop wechseln) und versuchen Sie es erneut."],
