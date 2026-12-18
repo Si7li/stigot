@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="assets/logo-banner.svg" alt="Stigot" width="520">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo-light.svg" alt="Stigot" width="480">
+  </picture>
 </p>
 
 # Stigot
