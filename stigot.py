@@ -2,7 +2,7 @@
 import difflib, json, os, re, struct, subprocess, sys, time
 import urllib.error, urllib.parse, urllib.request
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 REPO = "Si7li/stigot"
 
 WINDOWS = os.name == "nt"
